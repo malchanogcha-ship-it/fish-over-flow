@@ -1,0 +1,2636 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>물결 너머 3D — 낚시·탐험 수집 게임</title>
+<style>
+  :root {
+    --bg-glass: rgba(10, 18, 34, 0.78);
+    --bg-panel: rgba(13, 22, 40, 0.95);
+    --border-glass: rgba(255, 255, 255, 0.15);
+    --text-main: #f1f5f9;
+    --text-sub: #94a3b8;
+    --accent: #38bdf8;
+    --gold: #fbbf24;
+    --danger: #f87171;
+    --success: #4ade80;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #060d1c;
+    color: var(--text-main);
+    font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  #glCanvas, #fxCanvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+  }
+  #glCanvas { z-index: 1; }
+  #fxCanvas { z-index: 2; cursor: pointer; }
+
+  /* ==================== 상단 HUD ==================== */
+  .top-hud {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+    pointer-events: none;
+    z-index: 20;
+  }
+
+  .hud-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    pointer-events: auto;
+  }
+
+  .hud-pill {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: var(--bg-glass);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid var(--border-glass);
+    border-radius: 999px;
+    padding: 7px 13px;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
+    transition: transform 0.15s ease, border-color 0.2s ease;
+  }
+  .hud-pill.clickable { cursor: pointer; }
+  .hud-pill.clickable:hover {
+    border-color: rgba(56, 189, 248, 0.6);
+    transform: translateY(-1px);
+  }
+
+  .gold-text { color: var(--gold); font-variant-numeric: tabular-nums; }
+
+  .xp-box { display: flex; flex-direction: column; gap: 3px; min-width: 92px; }
+  .xp-top { display: flex; justify-content: space-between; font-size: 11px; }
+  .xp-bar { width: 100%; height: 6px; background: rgba(255, 255, 255, 0.14); border-radius: 999px; overflow: hidden; }
+  .xp-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #818cf8); border-radius: 999px; transition: width 0.35s ease; }
+
+  /* ==================== 이벤트 배너 ==================== */
+  .event-banner {
+    position: fixed;
+    top: 66px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-16px);
+    background: linear-gradient(90deg, rgba(30, 41, 82, 0.92), rgba(76, 29, 149, 0.92), rgba(30, 41, 82, 0.92));
+    border: 1px solid rgba(251, 191, 36, 0.55);
+    border-radius: 14px;
+    padding: 8px 18px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    box-shadow: 0 8px 28px rgba(139, 92, 246, 0.38);
+    z-index: 19;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.35s ease, transform 0.35s ease;
+    max-width: 92vw;
+    text-align: center;
+  }
+  .event-banner.active { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .event-title { font-size: 13px; font-weight: 700; color: #fde68a; }
+  .event-desc { font-size: 11px; color: #e2e8f0; }
+  .event-timer-bar { width: 180px; height: 4px; background: rgba(255, 255, 255, 0.18); border-radius: 999px; overflow: hidden; margin-top: 2px; }
+  .event-timer-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #fbbf24, #f472b6); }
+
+  /* ==================== 상태 힌트 ==================== */
+  .action-hint {
+    position: fixed;
+    bottom: 86px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(10, 18, 32, 0.72);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    padding: 8px 18px;
+    border-radius: 999px;
+    font-size: 13px;
+    color: #e2e8f0;
+    pointer-events: none;
+    z-index: 15;
+    transition: opacity 0.25s ease;
+    white-space: nowrap;
+  }
+  .action-hint.hidden { opacity: 0; }
+
+  /* ==================== 릴 미니게임 UI ==================== */
+  .reel-overlay {
+    position: fixed;
+    bottom: 92px;
+    left: 50%;
+    transform: translateX(-50%) translateY(18px);
+    width: min(520px, 92vw);
+    background: rgba(10, 18, 34, 0.92);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(56, 189, 248, 0.48);
+    border-radius: 18px;
+    padding: 14px 16px 16px;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+    z-index: 25;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+  }
+  .reel-overlay.active {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+    pointer-events: auto;
+    touch-action: none;
+  }
+  .reel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 12px; }
+  .reel-tip { color: var(--text-sub); }
+  .reel-warning { color: #fca5a5; font-weight: 700; animation: pulseWarn 0.55s infinite alternate; display: none; }
+  .reel-warning.show { display: inline-block; }
+  @keyframes pulseWarn { from { opacity: 0.65; transform: scale(0.98); } to { opacity: 1; transform: scale(1.04); } }
+
+  .reel-track {
+    position: relative;
+    width: 100%;
+    height: 44px;
+    background: linear-gradient(180deg, #0b192e, #112a46);
+    border: 2px solid rgba(148, 163, 184, 0.35);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.6);
+  }
+  .reel-zone {
+    position: absolute;
+    top: 3px; bottom: 3px; left: 20%; width: 22%;
+    background: linear-gradient(180deg, rgba(74, 222, 128, 0.45), rgba(34, 197, 94, 0.25));
+    border: 2px solid #4ade80;
+    border-radius: 8px;
+    box-shadow: 0 0 14px rgba(74, 222, 128, 0.45);
+    transition: background 0.1s, border-color 0.1s, box-shadow 0.1s;
+  }
+  .reel-zone.catching {
+    background: linear-gradient(180deg, rgba(250, 204, 21, 0.55), rgba(74, 222, 128, 0.42));
+    border-color: #fde047;
+    box-shadow: 0 0 18px rgba(250, 204, 21, 0.65);
+  }
+  .reel-zone.losing {
+    background: linear-gradient(180deg, rgba(248, 113, 113, 0.32), rgba(239, 68, 68, 0.15));
+    border-color: #f87171;
+    box-shadow: 0 0 12px rgba(248, 113, 113, 0.35);
+  }
+  .reel-fish {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 24px;
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.7));
+    pointer-events: none;
+    will-change: left;
+  }
+  .reel-bars { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+  .reel-progress-wrap { width: 100%; height: 12px; background: rgba(255, 255, 255, 0.12); border-radius: 999px; overflow: hidden; }
+  .reel-progress-fill { height: 100%; width: 25%; background: linear-gradient(90deg, #38bdf8, #4ade80); border-radius: 999px; }
+  .reel-tension-wrap { width: 100%; height: 7px; background: rgba(255, 255, 255, 0.1); border-radius: 999px; overflow: hidden; display: none; }
+  .reel-tension-wrap.show { display: block; }
+  .reel-tension-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #fb923c, #ef4444); }
+
+  /* ==================== 하단 메뉴 바 ==================== */
+  .bottom-nav {
+    position: fixed;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 8px;
+    background: var(--bg-glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border-glass);
+    border-radius: 20px;
+    padding: 7px 10px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    z-index: 20;
+    max-width: 96vw;
+  }
+  .nav-btn {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 60px;
+    padding: 7px 10px;
+    border: none;
+    border-radius: 14px;
+    background: transparent;
+    color: var(--text-main);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.18s ease, transform 0.15s ease;
+  }
+  .nav-btn:hover { background: rgba(255, 255, 255, 0.1); transform: translateY(-2px); }
+  .nav-btn:active { transform: scale(0.95); }
+  .nav-btn .ico { font-size: 19px; line-height: 1; }
+  .nav-badge {
+    position: absolute; top: 2px; right: 4px;
+    background: #38bdf8; color: #082f49;
+    font-size: 10px; font-weight: 800;
+    padding: 1px 5px; border-radius: 999px;
+    min-width: 18px; text-align: center;
+  }
+
+  /* ==================== 공통 모달 ==================== */
+  .modal-backdrop {
+    position: fixed; inset: 0;
+    background: rgba(4, 9, 20, 0.62);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center;
+    padding: 16px; z-index: 40;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.24s ease;
+  }
+  .modal-backdrop.open { opacity: 1; pointer-events: auto; }
+  .modal-box {
+    width: min(740px, 95vw); max-height: 84vh;
+    background: var(--bg-panel);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 22px;
+    display: flex; flex-direction: column; overflow: hidden;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+    transform: scale(0.92) translateY(16px);
+    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .modal-backdrop.open .modal-box { transform: scale(1) translateY(0); }
+  .modal-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 16px 20px; border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.03);
+  }
+  .modal-title { margin: 0; font-size: 18px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+  .close-btn {
+    width: 34px; height: 34px; border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06); color: var(--text-main);
+    font-size: 18px; cursor: pointer;
+  }
+  .close-btn:hover { background: rgba(248, 113, 113, 0.25); }
+  .modal-tabs { display: flex; gap: 6px; padding: 12px 20px 0; flex-wrap: wrap; }
+  .tab-btn {
+    padding: 8px 14px; border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.05); color: var(--text-sub);
+    font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  .tab-btn.active { background: rgba(56, 189, 248, 0.22); border-color: #38bdf8; color: #fff; }
+  .modal-body { padding: 16px 20px 20px; overflow-y: auto; flex: 1; }
+  .modal-body::-webkit-scrollbar { width: 6px; }
+  .modal-body::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 999px; }
+
+  /* ==================== 카드 & 버튼 ==================== */
+  .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .select-input {
+    background: rgba(255, 255, 255, 0.08); color: var(--text-main);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 10px; padding: 7px 12px; font-size: 13px; font-weight: 600; outline: none;
+  }
+  .select-input option { background: #0f172a; color: #f8fafc; }
+
+  .btn {
+    padding: 8px 14px; border-radius: 10px; border: 1px solid transparent;
+    font-size: 13px; font-weight: 700; cursor: pointer;
+    transition: transform 0.12s ease, opacity 0.15s ease;
+  }
+  .btn:active { transform: scale(0.96); }
+  .btn-primary { background: linear-gradient(135deg, #0284c7, #38bdf8); color: #fff; }
+  .btn-gold { background: linear-gradient(135deg, #d97706, #fbbf24); color: #1c1917; }
+  .btn-success { background: linear-gradient(135deg, #16a34a, #4ade80); color: #052e16; }
+  .btn-ghost { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.16); color: var(--text-main); }
+  .btn-danger { background: rgba(239, 68, 68, 0.22); border-color: rgba(248, 113, 113, 0.45); color: #fecaca; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+  .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 12px; }
+  .item-card {
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 16px; padding: 13px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .item-card.locked { opacity: 0.56; filter: grayscale(0.55); }
+  .item-card.equipped { border-color: #38bdf8; background: rgba(56, 189, 248, 0.1); }
+  .card-top { display: flex; align-items: center; gap: 10px; }
+  .card-emoji {
+    font-size: 30px; width: 44px; height: 44px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 12px; background: rgba(255, 255, 255, 0.07); flex-shrink: 0;
+  }
+  .silhouette { filter: brightness(0) saturate(0) opacity(0.5); }
+
+  .rarity-badge { display: inline-block; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px; color: #0b1120; }
+  .rarity-unknown-bg {
+    background: linear-gradient(90deg, #f472b6, #fbbf24, #4ade80, #38bdf8, #a78bfa);
+    background-size: 240% 100%; animation: rainbowShift 2.8s linear infinite; color: #090d16;
+  }
+  @keyframes rainbowShift { 0% { background-position: 0% 50%; } 100% { background-position: 240% 50%; } }
+  .mutation-tag {
+    display: inline-block; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px;
+    background: rgba(251, 191, 36, 0.22); border: 1px solid rgba(251, 191, 36, 0.6); color: #fde68a;
+  }
+  .stat-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; font-size: 11px; color: #cbd5e1; }
+
+  /* ==================== 결과 팝업 ==================== */
+  .result-backdrop {
+    position: fixed; inset: 0; background: rgba(3, 8, 18, 0.65); backdrop-filter: blur(5px);
+    display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+    opacity: 0; pointer-events: none; transition: opacity 0.25s ease;
+  }
+  .result-backdrop.open { opacity: 1; pointer-events: auto; }
+  .result-card {
+    width: min(360px, 92vw);
+    background: linear-gradient(160deg, #121e36, #0a1222);
+    border: 2px solid #38bdf8; border-radius: 24px; padding: 22px 20px 20px; text-align: center;
+    box-shadow: 0 22px 60px rgba(0, 0, 0, 0.68);
+    transform: scale(0.84) translateY(20px);
+    transition: transform 0.3s cubic-bezier(0.22, 1.25, 0.36, 1);
+  }
+  .result-backdrop.open .result-card { transform: scale(1) translateY(0); }
+  .result-card.rainbow-border {
+    border: 2px solid transparent;
+    background:
+      linear-gradient(160deg, #121e36, #0a1222) padding-box,
+      linear-gradient(120deg, #f472b6, #fbbf24, #4ade80, #38bdf8, #a78bfa, #f472b6) border-box;
+    box-shadow: 0 0 38px rgba(167, 139, 250, 0.45);
+  }
+  .new-discovery {
+    display: inline-block; background: linear-gradient(90deg, #f59e0b, #ec4899, #8b5cf6);
+    color: #fff; font-size: 12px; font-weight: 800; padding: 4px 12px; border-radius: 999px;
+    margin-bottom: 10px; box-shadow: 0 4px 16px rgba(236, 72, 153, 0.45);
+    animation: popBounce 0.55s ease;
+  }
+  @keyframes popBounce { 0% { transform: scale(0.5); } 65% { transform: scale(1.12); } 100% { transform: scale(1); } }
+  .result-emoji { font-size: 68px; line-height: 1.1; margin: 6px 0; filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.5)); }
+  .result-name { font-size: 22px; font-weight: 900; margin: 4px 0 6px; }
+  .result-desc { font-size: 12.5px; color: #cbd5e1; line-height: 1.45; margin: 10px 0 14px; padding: 8px 10px; background: rgba(255, 255, 255, 0.05); border-radius: 10px; }
+  .result-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+  .result-stat-box { background: rgba(255, 255, 255, 0.06); border-radius: 12px; padding: 8px 6px; }
+  .result-stat-label { font-size: 10px; color: var(--text-sub); }
+  .result-stat-val { font-size: 14px; font-weight: 800; margin-top: 2px; }
+
+  /* ==================== 토스트 & 지도/설정 ==================== */
+  .toast-stack {
+    position: fixed; top: 124px; left: 50%; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; z-index: 60;
+  }
+  .toast {
+    background: rgba(12, 20, 36, 0.92); border: 1px solid rgba(255, 255, 255, 0.16); color: #fff;
+    padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 700;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    animation: toastIn 0.25s ease, toastOut 0.3s ease 2.1s forwards;
+  }
+  @keyframes toastIn { from { opacity: 0; transform: translateY(10px) scale(0.95); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  @keyframes toastOut { to { opacity: 0; transform: translateY(-10px); } }
+
+  .region-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+  .region-card { border-radius: 18px; padding: 16px; border: 1px solid rgba(255, 255, 255, 0.18); display: flex; flex-direction: column; gap: 8px; }
+  .region-card.current { border: 2px solid #38bdf8; box-shadow: 0 0 22px rgba(56, 189, 248, 0.28); }
+  .setting-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 14px; background: rgba(255, 255, 255, 0.045);
+    border-radius: 14px; margin-bottom: 10px; gap: 12px;
+  }
+  .progress-bar-inline { width: 100%; height: 8px; background: rgba(255, 255, 255, 0.12); border-radius: 999px; overflow: hidden; margin-top: 4px; }
+  .progress-bar-inline > div { height: 100%; background: linear-gradient(90deg, #38bdf8, #4ade80); }
+
+  @media (max-width: 600px) {
+    .hud-pill { padding: 6px 10px; font-size: 12px; }
+    .nav-btn { min-width: 54px; padding: 6px 7px; font-size: 10px; }
+    .nav-btn .ico { font-size: 17px; }
+    .card-grid { grid-template-columns: 1fr; }
+    .event-banner { top: 96px; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="glCanvas"></canvas>
+<canvas id="fxCanvas"></canvas>
+
+<!-- 상단 HUD -->
+<div class="top-hud">
+  <div class="hud-group">
+    <div class="hud-pill" title="보유 골드">
+      <span>💰</span>
+      <span class="gold-text" id="hudGold">0 G</span>
+    </div>
+    <div class="hud-pill">
+      <div class="xp-box">
+        <div class="xp-top">
+          <strong id="hudLevel">Lv.1</strong>
+          <span id="hudXpText" style="color:var(--text-sub)">0/40</span>
+        </div>
+        <div class="xp-bar"><div class="xp-fill" id="hudXpFill"></div></div>
+      </div>
+    </div>
+    <div class="hud-pill clickable" id="hudBaitPill" title="장착 중인 미끼 (클릭하여 가방 열기)">
+      <span>🪱</span>
+      <span id="hudBaitText">미끼 없음</span>
+    </div>
+  </div>
+
+  <div class="hud-group">
+    <div class="hud-pill clickable" id="hudCamPill" title="3D 카메라 시점 전환 (우클릭 드래그로 회전 가능)">
+      <span>🎥</span>
+      <span id="hudCamText">3D 사선</span>
+    </div>
+    <div class="hud-pill clickable" id="hudRegionPill" title="지도 열기">
+      <span id="hudRegionIcon">⚓</span>
+      <span id="hudRegionName">햇살 항구</span>
+    </div>
+    <div class="hud-pill" id="hudEnvPill">
+      <span id="hudTimeIcon">☀️</span>
+      <span id="hudTimeText">낮</span>
+      <span style="opacity:0.4">|</span>
+      <span id="hudWeatherIcon">🌤️</span>
+      <span id="hudWeatherText">맑음</span>
+    </div>
+  </div>
+</div>
+
+<!-- 랜덤 이벤트 배너 -->
+<div class="event-banner" id="eventBanner">
+  <div class="event-title" id="eventTitle">🌠 유성우 발생!</div>
+  <div class="event-desc" id="eventDesc">희귀 물고기와 별빛 변이 확률이 크게 오릅니다!</div>
+  <div class="event-timer-bar"><div class="event-timer-fill" id="eventTimerFill"></div></div>
+</div>
+
+<!-- 하단 조작 힌트 -->
+<div class="action-hint" id="actionHint">화면 길게 누르기 또는 [스페이스바]로 캐스팅 · 우클릭 드래그로 3D 시점 회전</div>
+
+<!-- 릴 미니게임 패널 -->
+<div class="reel-overlay" id="reelOverlay">
+  <div class="reel-header">
+    <span class="reel-tip">🎯 누르고 있으면 오른쪽, 떼면 왼쪽으로 이동</span>
+    <span class="reel-warning" id="reelWarning">⚠️ 무게 초과! 줄이 위험해요!</span>
+  </div>
+  <div class="reel-track" id="reelTrack">
+    <div class="reel-zone" id="reelZone"></div>
+    <div class="reel-fish" id="reelFish">🐟</div>
+  </div>
+  <div class="reel-bars">
+    <div class="reel-progress-wrap"><div class="reel-progress-fill" id="reelProgressFill"></div></div>
+    <div class="reel-tension-wrap" id="reelTensionWrap"><div class="reel-tension-fill" id="reelTensionFill"></div></div>
+  </div>
+</div>
+
+<!-- 하단 메뉴 바 -->
+<nav class="bottom-nav">
+  <button class="nav-btn" data-modal="inventory">
+    <span class="ico">🎒</span><span>가방</span>
+    <span class="nav-badge" id="bagCountBadge">0</span>
+  </button>
+  <button class="nav-btn" data-modal="dex">
+    <span class="ico">📖</span><span>도감</span>
+    <span class="nav-badge" id="dexRateBadge">0%</span>
+  </button>
+  <button class="nav-btn" data-modal="shop">
+    <span class="ico">🏪</span><span>상점</span>
+  </button>
+  <button class="nav-btn" data-modal="map">
+    <span class="ico">🗺️</span><span>지도</span>
+  </button>
+  <button class="nav-btn" data-modal="settings">
+    <span class="ico">⚙️</span><span>설정</span>
+  </button>
+</nav>
+
+<!-- 공용 모달 -->
+<div class="modal-backdrop" id="modalBackdrop">
+  <div class="modal-box" role="dialog" aria-modal="true">
+    <div class="modal-header">
+      <h2 class="modal-title" id="modalTitle">창</h2>
+      <button class="close-btn" id="modalCloseBtn" aria-label="닫기">✕</button>
+    </div>
+    <div class="modal-tabs" id="modalTabs"></div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<!-- 포획 결과 팝업 -->
+<div class="result-backdrop" id="resultBackdrop">
+  <div class="result-card" id="resultCard">
+    <div id="resultNewWrap"></div>
+    <div class="result-emoji" id="resultEmoji">🐟</div>
+    <div style="display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;" id="resultBadges"></div>
+    <div class="result-name" id="resultName">은빛 멸치</div>
+    <div class="result-desc" id="resultDesc">설명</div>
+    <div class="result-stats">
+      <div class="result-stat-box">
+        <div class="result-stat-label">무게</div>
+        <div class="result-stat-val" id="resultWeight">0.4 kg</div>
+      </div>
+      <div class="result-stat-box">
+        <div class="result-stat-label">예상 가격</div>
+        <div class="result-stat-val gold-text" id="resultPrice">15 G</div>
+      </div>
+      <div class="result-stat-box">
+        <div class="result-stat-label">경험치</div>
+        <div class="result-stat-val" style="color:#7dd3fc" id="resultXp">+10 XP</div>
+      </div>
+    </div>
+    <button class="btn btn-primary" id="resultOkBtn" style="width:100%;padding:11px;font-size:15px;">가방에 담기 (Space / 클릭)</button>
+  </div>
+</div>
+
+<div class="toast-stack" id="toastStack"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ============================================================================
+   * [1] 게임 데이터 (물고기·낚싯대·미끼·배·지역을 이 구역에서 쉽게 추가·수정 가능)
+   * ============================================================================ */
+  const RARITIES = {
+    common:    { key: 'common',    name: '흔함', color: '#9ca3af', weight: 46,   xp: 10,  order: 1 },
+    uncommon:  { key: 'uncommon',  name: '보통', color: '#4ade80', weight: 28,   xp: 18,  order: 2 },
+    rare:      { key: 'rare',      name: '드묾', color: '#60a5fa', weight: 14.5, xp: 34,  order: 3 },
+    epic:      { key: 'epic',      name: '희귀', color: '#c084fc', weight: 7,    xp: 65,  order: 4 },
+    legendary: { key: 'legendary', name: '전설', color: '#fb923c', weight: 3.1,  xp: 130, order: 5 },
+    mythic:    { key: 'mythic',    name: '신화', color: '#f87171', weight: 1.1,  xp: 260, order: 6 },
+    unknown:   { key: 'unknown',   name: '미지', color: '#f472b6', weight: 0.3,  xp: 520, order: 7, rainbow: true }
+  };
+
+  const MUTATIONS = [
+    { id: 'golden',      name: '황금', priceMult: 5.0, weightMult: 1.0, chance: 0.014, badge: '✨ 황금 (5배)' },
+    { id: 'starlight',   name: '별빛', priceMult: 4.0, weightMult: 1.0, chance: 0.018, badge: '🌠 별빛 (4배)' },
+    { id: 'translucent', name: '투명', priceMult: 3.0, weightMult: 1.0, chance: 0.032, badge: '💧 투명 (3배)' },
+    { id: 'glowing',     name: '발광', priceMult: 2.5, weightMult: 1.0, chance: 0.040, badge: '🔮 발광 (2.5배)' },
+    { id: 'giant',       name: '거대', priceMult: 1.0, weightMult: 2.0, chance: 0.045, badge: '🐋 거대 (무게 2배)' }
+  ];
+
+  const REGIONS = [
+    {
+      id: 'harbor', name: '햇살 항구', icon: '⚓', requiredBoat: null, usesBoat: false,
+      desc: '따스한 바닷바람과 빨간 등대가 반기는 평화로운 시작 항구.',
+      cardBg: 'linear-gradient(135deg, rgba(14,116,144,0.65), rgba(30,58,138,0.65))',
+      waterShallow: [0.16, 0.62, 0.78], waterDeep: [0.05, 0.22, 0.42], waveAmp: 0.14
+    },
+    {
+      id: 'lake', name: '안개 호수', icon: '🌫️', requiredBoat: 'rowboat', usesBoat: false,
+      desc: '나룻배를 저어 들어가는 신비로운 숲속 담수호. 밤에 특별한 물고기가 깨어난다.',
+      cardBg: 'linear-gradient(135deg, rgba(15,118,110,0.65), rgba(30,41,59,0.75))',
+      waterShallow: [0.12, 0.48, 0.50], waterDeep: [0.04, 0.16, 0.22], waveAmp: 0.07
+    },
+    {
+      id: 'reef', name: '산호 절벽', icon: '🪸', requiredBoat: 'wood_boat', usesBoat: true,
+      desc: '통통 목조선을 타고 나가는 에메랄드빛 산호 군락과 웅장한 해상 절벽.',
+      cardBg: 'linear-gradient(135deg, rgba(6,148,162,0.7), rgba(124,58,237,0.55))',
+      waterShallow: [0.10, 0.74, 0.74], waterDeep: [0.06, 0.24, 0.46], waveAmp: 0.18
+    },
+    {
+      id: 'abyss', name: '심연 해구', icon: '🌌', requiredBoat: 'deep_vessel', usesBoat: true,
+      desc: '심해 탐사선으로만 닿는 칠흑 같은 바다 끝자락. 발광하는 고대 생물들이 잠들어 있다.',
+      cardBg: 'linear-gradient(135deg, rgba(30,27,75,0.85), rgba(15,23,42,0.92))',
+      waterShallow: [0.08, 0.12, 0.28], waterDeep: [0.02, 0.03, 0.10], waveAmp: 0.20
+    }
+  ];
+
+  const WEATHERS = {
+    clear: { id: 'clear', name: '맑음', icon: '🌤️', weight: 46 },
+    rain:  { id: 'rain',  name: '비',   icon: '🌧️', weight: 24 },
+    fog:   { id: 'fog',   name: '안개', icon: '🌫️', weight: 18 },
+    storm: { id: 'storm', name: '폭풍', icon: '⛈️', weight: 12 }
+  };
+
+  const EVENTS = [
+    { id: 'meteor',      name: '🌠 유성우',          desc: '하늘에서 별똥별이 쏟아집니다! 희귀~미지 확률 상승 & 별빛 변이 4배!', duration: 90 },
+    { id: 'giant_surge', name: '🐋 거대 물고기 출몰', desc: '물속에서 거대한 파동이 느껴집니다! 무게 1.5배 & 거대 변이 4배!', duration: 90 },
+    { id: 'golden_tide', name: '✨ 황금 조류',        desc: '바다가 황금빛으로 반짝입니다! 황금 변이 4배 & 행운 +25!', duration: 85 },
+    { id: 'frenzy',      name: '🐟 풍어기',          desc: '물고기 떼가 몰려들었습니다! 입질 대기 시간이 45% 단축됩니다!', duration: 85 }
+  ];
+
+  // 물고기 통합 데이터 배열 (총 60종 — 지역당 15종)
+  const FISH_DATA = [
+    // 햇살 항구 (15종)
+    { id: 'h_sardine',   name: '반짝 정어리',         emoji: '🐟', rarity: 'common',    region: 'harbor', time: 'any',   weather: 'any',   minWeight: 0.1,  maxWeight: 0.4,   basePrice: 12,   difficulty: 1.1, desc: '은빛 무리를 지어 수면 가까이에서 파도타기를 즐긴다.' },
+    { id: 'h_anchovy',   name: '은빛 멸치',           emoji: '🐟', rarity: 'common',    region: 'harbor', time: 'any',   weather: 'any',   minWeight: 0.1,  maxWeight: 0.5,   basePrice: 14,   difficulty: 1.2, desc: '햇살에 비늘이 반짝이는 항구의 단골 손님. 떼로 몰려다닌다.' },
+    { id: 'h_goby',      name: '햇살 망둥어',         emoji: '🐠', rarity: 'common',    region: 'harbor', time: 'day',   weather: 'any',   minWeight: 0.3,  maxWeight: 1.2,   basePrice: 18,   difficulty: 1.5, desc: '모래 바닥에 배를 대고 낮잠 자는 걸 가장 좋아한다.' },
+    { id: 'h_flounder',  name: '모래 넙치',           emoji: '🐠', rarity: 'common',    region: 'harbor', time: 'any',   weather: 'any',   minWeight: 0.6,  maxWeight: 2.1,   basePrice: 22,   difficulty: 1.8, desc: '납작한 몸으로 모래 속에 숨어 눈만 빼꼼 내밀고 있다.' },
+    { id: 'h_gullfish',  name: '항구 갈매기치',       emoji: '🐟', rarity: 'uncommon',  region: 'harbor', time: 'day',   weather: 'clear', minWeight: 0.8,  maxWeight: 2.6,   basePrice: 32,   difficulty: 2.2, desc: '물 위로 폴짝 뛰어올라 갈매기와 눈싸움을 벌인다.' },
+    { id: 'h_rockfish',  name: '녹조 볼락',           emoji: '🐡', rarity: 'uncommon',  region: 'harbor', time: 'any',   weather: 'any',   minWeight: 0.9,  maxWeight: 3.1,   basePrice: 34,   difficulty: 2.4, desc: '부두 기둥의 해초 사이에 숨어 지나가는 미끼를 노린다.' },
+    { id: 'h_mackerel',  name: '물보라 고등어',       emoji: '🐟', rarity: 'uncommon',  region: 'harbor', time: 'day',   weather: 'any',   minWeight: 1.0,  maxWeight: 3.4,   basePrice: 38,   difficulty: 2.6, desc: '등의 푸른 물결 무늬가 파도와 쏙 빼닮은 활기찬 물고기.' },
+    { id: 'h_yellowtail',name: '파도 방어',           emoji: '🐟', rarity: 'rare',      region: 'harbor', time: 'day',   weather: 'any',   minWeight: 3.0,  maxWeight: 11.0,  basePrice: 72,   difficulty: 3.6, desc: '거센 물살을 가르며 달리는 항구의 단거리 선수.' },
+    { id: 'h_seabass',   name: '등대 농어',           emoji: '🐡', rarity: 'rare',      region: 'harbor', time: 'night', weather: 'any',   minWeight: 2.8,  maxWeight: 9.5,   basePrice: 85,   difficulty: 3.7, desc: '밤마다 등대 불빛이 비치는 바위 주변을 순찰한다.' },
+    { id: 'h_rainmullet',name: '빗방울 숭어',         emoji: '💧', rarity: 'rare',      region: 'harbor', time: 'any',   weather: 'rain',  minWeight: 1.8,  maxWeight: 6.5,   basePrice: 88,   difficulty: 3.8, desc: '비가 내리면 수면 위로 올라와 빗방울을 받아 마신다.' },
+    { id: 'h_duskbream', name: '황혼 도미',           emoji: '🐠', rarity: 'epic',      region: 'harbor', time: 'night', weather: 'any',   minWeight: 2.5,  maxWeight: 9.0,   basePrice: 165,  difficulty: 5.0, desc: '붉은 노을과 밤하늘 색을 동시에 품은 고급 물고기.' },
+    { id: 'h_sailfish',  name: '은빛 돛새치',         emoji: '🗡️', rarity: 'epic',      region: 'harbor', time: 'day',   weather: 'clear', minWeight: 12.0, maxWeight: 36.0,  basePrice: 195,  difficulty: 5.4, desc: '바람을 가르는 부채꼴 등지느러미로 바다 위를 질주한다.' },
+    { id: 'h_goldpuffer',name: '선장의 황금 복어',    emoji: '🐡', rarity: 'legendary', region: 'harbor', time: 'day',   weather: 'clear', minWeight: 4.0,  maxWeight: 14.0,  basePrice: 360,  difficulty: 6.4, desc: '옛 선장이 잃어버린 금화를 삼켜 몸이 번쩍인다는 전설이 있다.' },
+    { id: 'h_stormtuna', name: '폭풍 참치왕',         emoji: '🦈', rarity: 'mythic',    region: 'harbor', time: 'any',   weather: 'storm', minWeight: 28.0, maxWeight: 85.0,  basePrice: 820,  difficulty: 7.9, desc: '천둥소리에 맞춰 바다를 뒤흔드는 항구 최강의 거대 회유어.' },
+    { id: 'h_waveshard', name: '물결 너머의 조각',    emoji: '💠', rarity: 'unknown',   region: 'harbor', time: 'any',   weather: 'any',   minWeight: 1.0,  maxWeight: 4.0,   basePrice: 1600, difficulty: 8.6, desc: '물고기인지 파도의 기억인지 알 수 없는 투명한 결정체.' },
+
+    // 안개 호수 (15종)
+    { id: 'l_minnow',    name: '물안개 피라미',       emoji: '🐟', rarity: 'common',    region: 'lake',   time: 'any',   weather: 'any',   minWeight: 0.1,  maxWeight: 0.6,   basePrice: 24,   difficulty: 1.6, desc: '잔잔한 호수 표면에 동그란 물결을 그리며 헤엄친다.' },
+    { id: 'l_crucian',   name: '연잎 붕어',           emoji: '🐟', rarity: 'common',    region: 'lake',   time: 'any',   weather: 'any',   minWeight: 0.3,  maxWeight: 1.4,   basePrice: 26,   difficulty: 1.8, desc: '연잎 그늘 아래에서 빗소리를 들으며 유유자적 노닌다.' },
+    { id: 'l_loach',     name: '진흙 미꾸라지',       emoji: '🪱', rarity: 'common',    region: 'lake',   time: 'any',   weather: 'rain',  minWeight: 0.1,  maxWeight: 0.5,   basePrice: 28,   difficulty: 2.1, desc: '비가 오면 신나서 미끄럽게 춤을 추는 호수의 장난꾸러기.' },
+    { id: 'l_mosscarp',  name: '이끼 잉어',           emoji: '🎏', rarity: 'common',    region: 'lake',   time: 'any',   weather: 'any',   minWeight: 1.5,  maxWeight: 6.0,   basePrice: 30,   difficulty: 2.0, desc: '등에 부드러운 초록 이끼를 얹고 느긋하게 산책한다.' },
+    { id: 'l_catfish',   name: '수련 메기',           emoji: '🐋', rarity: 'uncommon',  region: 'lake',   time: 'night', weather: 'any',   minWeight: 3.0,  maxWeight: 13.0,  basePrice: 54,   difficulty: 3.1, desc: '긴 수염으로 수련 잎 아래의 진동을 예민하게 감지한다.' },
+    { id: 'l_mandarin',  name: '호수 쏘가리',         emoji: '🐠', rarity: 'uncommon',  region: 'lake',   time: 'day',   weather: 'any',   minWeight: 1.4,  maxWeight: 5.2,   basePrice: 58,   difficulty: 3.2, desc: '호랑이 같은 줄무늬를 뽐내며 바위 틈을 지키는 민물 호랑이.' },
+    { id: 'l_glasssmelt',name: '유리 빙어',           emoji: '🧊', rarity: 'uncommon',  region: 'lake',   time: 'any',   weather: 'fog',   minWeight: 0.2,  maxWeight: 0.9,   basePrice: 62,   difficulty: 2.9, desc: '안개 낀 날에만 윤곽이 보이는 맑고 차가운 물고기.' },
+    { id: 'l_fireflytr', name: '반딧불 송어',         emoji: '✨', rarity: 'rare',      region: 'lake',   time: 'night', weather: 'any',   minWeight: 2.2,  maxWeight: 8.5,   basePrice: 120,  difficulty: 4.3, desc: '지느러미 끝에서 연두빛 불꽃이 톡톡 튀며 밤호수를 밝힌다.' },
+    { id: 'l_pearlswan', name: '수면 백조고기',       emoji: '🦢', rarity: 'rare',      region: 'lake',   time: 'day',   weather: 'clear', minWeight: 2.0,  maxWeight: 7.0,   basePrice: 135,  difficulty: 4.4, desc: '순백의 긴 지느러미를 펼치면 백조가 떠 있는 듯 착각이 든다.' },
+    { id: 'l_moonhead',  name: '은월 가물치',         emoji: '🐊', rarity: 'rare',      region: 'lake',   time: 'night', weather: 'fog',   minWeight: 5.0,  maxWeight: 18.0,  basePrice: 155,  difficulty: 4.9, desc: '안개 속에서 조용히 다가오는 호수의 묵직한 사냥꾼.' },
+    { id: 'l_amethyst',  name: '자수정 철갑상어',     emoji: '🐟', rarity: 'epic',      region: 'lake',   time: 'night', weather: 'any',   minWeight: 14.0, maxWeight: 48.0,  basePrice: 290,  difficulty: 5.9, desc: '등갑이 보랏빛 보석처럼 반짝이는 고대 담수어.' },
+    { id: 'l_spiritcarp',name: '안개꽃 잉어왕',       emoji: '🏮', rarity: 'epic',      region: 'lake',   time: 'any',   weather: 'fog',   minWeight: 10.0, maxWeight: 34.0,  basePrice: 310,  difficulty: 6.1, desc: '짙은 호수 안개 속에서 붉은 등불처럼 은은히 빛나는 대어.' },
+    { id: 'l_moonkoi',   name: '달빛 비단잉어',       emoji: '🎏', rarity: 'legendary', region: 'lake',   time: 'night', weather: 'clear', minWeight: 6.0,  maxWeight: 22.0,  basePrice: 590,  difficulty: 6.9, desc: '보름달이 물에 비칠 때 함께 춤춘다는 우아한 영물.' },
+    { id: 'l_imugi',     name: '호수 수호령 이무기',  emoji: '🐉', rarity: 'mythic',    region: 'lake',   time: 'night', weather: 'fog',   minWeight: 45.0, maxWeight: 140.0, basePrice: 1350, difficulty: 8.4, desc: '천 년의 안개를 머금고 승천을 기다리는 호수의 주인.' },
+    { id: 'l_mirror',    name: '몽환의 거울고기',     emoji: '🪞', rarity: 'unknown',   region: 'lake',   time: 'night', weather: 'any',   minWeight: 3.0,  maxWeight: 12.0,  basePrice: 2400, difficulty: 9.0, desc: '비늘을 들여다보면 어젯밤 꾼 꿈의 장면이 비친다고 한다.' },
+
+    // 산호 절벽 (15종)
+    { id: 'r_butterfly', name: '무지개 나비고기',     emoji: '🐠', rarity: 'common',    region: 'reef',   time: 'day',   weather: 'any',   minWeight: 0.4,  maxWeight: 1.8,   basePrice: 48,   difficulty: 2.4, desc: '산호초 사이를 나비처럼 팔랑이며 누비는 인기쟁이.' },
+    { id: 'r_tang',      name: '청옥 탱고기',         emoji: '🐟', rarity: 'common',    region: 'reef',   time: 'day',   weather: 'any',   minWeight: 0.5,  maxWeight: 2.0,   basePrice: 50,   difficulty: 2.5, desc: '코발트빛 몸에 노란 꼬리를 흔들며 자주 길을 잃어버린다.' },
+    { id: 'r_clown',     name: '산호 말미잘돔',       emoji: '🐡', rarity: 'common',    region: 'reef',   time: 'any',   weather: 'any',   minWeight: 0.5,  maxWeight: 2.2,   basePrice: 52,   difficulty: 2.5, desc: '말미잘 촉수 사이를 자기 집 안방처럼 드나든다.' },
+    { id: 'r_boxfish',   name: '네모 거북복',         emoji: '🟨', rarity: 'uncommon',  region: 'reef',   time: 'any',   weather: 'any',   minWeight: 0.8,  maxWeight: 3.2,   basePrice: 86,   difficulty: 3.3, desc: '주사위처럼 각진 몸으로 작은 지느러미를 바쁘게 젓는다.' },
+    { id: 'r_lionfish',  name: '줄무늬 쏠배감펭',     emoji: '🦁', rarity: 'uncommon',  region: 'reef',   time: 'any',   weather: 'any',   minWeight: 1.2,  maxWeight: 4.8,   basePrice: 92,   difficulty: 3.6, desc: '화려한 깃털 같은 지느러미를 펼치고 당당하게 떠다닌다.' },
+    { id: 'r_parrot',    name: '파랑 앵무고기',       emoji: '🦜', rarity: 'uncommon',  region: 'reef',   time: 'day',   weather: 'clear', minWeight: 2.8,  maxWeight: 10.5,  basePrice: 105,  difficulty: 3.9, desc: '단단한 부리로 산호를 갉아먹으며 고운 모래를 만든다.' },
+    { id: 'r_octopus',   name: '위장 산호문어',       emoji: '🐙', rarity: 'rare',      region: 'reef',   time: 'night', weather: 'any',   minWeight: 3.5,  maxWeight: 14.0,  basePrice: 205,  difficulty: 5.0, desc: '눈 깜짝할 사이에 산호와 똑같은 색으로 변신하는 마술사.' },
+    { id: 'r_moray',     name: '번개 곰치',           emoji: '🐍', rarity: 'rare',      region: 'reef',   time: 'night', weather: 'any',   minWeight: 6.0,  maxWeight: 24.0,  basePrice: 210,  difficulty: 5.2, desc: '절벽 틈새에서 번개처럼 튀어나와 먹이를 낚아챈다.' },
+    { id: 'r_pearlcrab', name: '진주 가리비게',       emoji: '🦀', rarity: 'rare',      region: 'reef',   time: 'any',   weather: 'rain',  minWeight: 2.0,  maxWeight: 8.0,   basePrice: 235,  difficulty: 5.0, desc: '등껍질에 영롱한 진주를 품고 옆걸음으로 도망친다.' },
+    { id: 'r_barracuda', name: '은송곳 꼬치고기',     emoji: '🦈', rarity: 'epic',      region: 'reef',   time: 'day',   weather: 'any',   minWeight: 14.0, maxWeight: 46.0,  basePrice: 440,  difficulty: 6.2, desc: '번쩍이는 물건만 보면 총알처럼 돌진하는 날렵한 포식자.' },
+    { id: 'r_manta',     name: '바다날개 쥐가오리',   emoji: '🪁', rarity: 'epic',      region: 'reef',   time: 'day',   weather: 'any',   minWeight: 35.0, maxWeight: 120.0, basePrice: 480,  difficulty: 6.4, desc: '커다란 지느러미로 바닷속 하늘을 우아하게 활공한다.' },
+    { id: 'r_mahi',      name: '태양관 만새기',       emoji: '👑', rarity: 'legendary', region: 'reef',   time: 'day',   weather: 'clear', minWeight: 16.0, maxWeight: 55.0,  basePrice: 920,  difficulty: 7.4, desc: '이마에 황금 왕관 무늬를 지닌 산호 절벽의 쾌속 제왕.' },
+    { id: 'r_sunfish',   name: '둥실 개복치',         emoji: '🌕', rarity: 'legendary', region: 'reef',   time: 'day',   weather: 'clear', minWeight: 65.0, maxWeight: 210.0, basePrice: 1050, difficulty: 7.2, desc: '거대한 보름달처럼 수면에 누워 햇볕 쬐기를 즐기는 순둥이.' },
+    { id: 'r_seadragon', name: '산호룡 해마',         emoji: '🐉', rarity: 'mythic',    region: 'reef',   time: 'any',   weather: 'storm', minWeight: 12.0, maxWeight: 42.0,  basePrice: 2100, difficulty: 8.7, desc: '폭풍우 속에서만 모습을 드러내는 살아있는 보석 산호.' },
+    { id: 'r_mermaidfin',name: '영원의 진주 인어치',  emoji: '🧜', rarity: 'unknown',   region: 'reef',   time: 'day',   weather: 'any',   minWeight: 8.0,  maxWeight: 25.0,  basePrice: 3800, difficulty: 9.3, desc: '노랫소리 같은 물결을 남기고 사라지는 전설 속 존재.' },
+
+    // 심연 해구 (15종)
+    { id: 'a_angler',    name: '등불 심해어',         emoji: '🏮', rarity: 'common',    region: 'abyss',  time: 'any',   weather: 'any',   minWeight: 4.0,  maxWeight: 16.0,  basePrice: 125,  difficulty: 4.2, desc: '이마의 푸른 등불로 어둠 속 여행자를 유혹한다.' },
+    { id: 'a_vampire',   name: '진홍 흡혈오징어',     emoji: '🦑', rarity: 'common',    region: 'abyss',  time: 'any',   weather: 'any',   minWeight: 2.0,  maxWeight: 9.0,   basePrice: 130,  difficulty: 4.4, desc: '붉은 망토 같은 지느러미를 펄럭이지만 성격은 의외로 온순하다.' },
+    { id: 'a_ghostsquid',name: '유령 오징어',         emoji: '🦑', rarity: 'common',    region: 'abyss',  time: 'any',   weather: 'any',   minWeight: 3.0,  maxWeight: 14.0,  basePrice: 135,  difficulty: 4.5, desc: '반투명한 다리를 흔들며 무중력처럼 떠다니는 심해의 유령.' },
+    { id: 'a_hatchet',   name: '은도끼 심해어',       emoji: '🪓', rarity: 'common',    region: 'abyss',  time: 'any',   weather: 'any',   minWeight: 0.8,  maxWeight: 3.5,   basePrice: 140,  difficulty: 4.6, desc: '배 아래에서 푸른 빛을 내 그림자를 지우는 심해의 닌자.' },
+    { id: 'a_blobfish',  name: '말랑 블롭피쉬',       emoji: '🫧', rarity: 'uncommon',  region: 'abyss',  time: 'any',   weather: 'any',   minWeight: 4.0,  maxWeight: 15.0,  basePrice: 210,  difficulty: 5.0, desc: '수압을 좋아해서 물 위로 올라오면 억울한 표정으로 녹아내린다.' },
+    { id: 'a_barreleye', name: '유리머리 튜브아이',   emoji: '🔮', rarity: 'uncommon',  region: 'abyss',  time: 'any',   weather: 'any',   minWeight: 2.5,  maxWeight: 9.5,   basePrice: 220,  difficulty: 5.3, desc: '투명한 머리 안쪽의 초록 눈으로 위쪽 바다를 살핀다.' },
+    { id: 'a_volteel',   name: '전기 심연장어',       emoji: '⚡', rarity: 'uncommon',  region: 'abyss',  time: 'any',   weather: 'storm', minWeight: 15.0, maxWeight: 62.0,  basePrice: 280,  difficulty: 5.9, desc: '폭풍이 치는 날 심해까지 번개 에너지를 모아 방출한다.' },
+    { id: 'a_fangtooth', name: '송곳니 귀신고기',     emoji: '👹', rarity: 'rare',      region: 'abyss',  time: 'any',   weather: 'any',   minWeight: 6.0,  maxWeight: 24.0,  basePrice: 420,  difficulty: 6.4, desc: '무시무시한 송곳니를 가졌지만 덩치는 의외로 아담한 심해어.' },
+    { id: 'a_neonjelly', name: '네온 해파리왕',       emoji: '🪼', rarity: 'rare',      region: 'abyss',  time: 'night', weather: 'any',   minWeight: 18.0, maxWeight: 70.0,  basePrice: 440,  difficulty: 6.6, desc: '분홍과 하늘빛 네온 펄스를 내뿜으며 심연을 수놓는다.' },
+    { id: 'a_coelacanth',name: '백골 실러캔스',       emoji: '🦴', rarity: 'epic',      region: 'abyss',  time: 'any',   weather: 'any',   minWeight: 55.0, maxWeight: 185.0, basePrice: 880,  difficulty: 7.4, desc: '억겁의 시간을 견뎌온 살아있는 화석. 푸른 뼈대가 은은히 빛난다.' },
+    { id: 'a_krakencub', name: '아기 크라켄',         emoji: '🐙', rarity: 'epic',      region: 'abyss',  time: 'night', weather: 'storm', minWeight: 70.0, maxWeight: 240.0, basePrice: 960,  difficulty: 7.8, desc: '아직 아기지만 배를 흔들 만큼 장난기가 넘치는 거대 두족류.' },
+    { id: 'a_oarfish',   name: '심해 거대 산갈치',    emoji: '🎀', rarity: 'legendary', region: 'abyss',  time: 'any',   weather: 'fog',   minWeight: 95.0, maxWeight: 320.0, basePrice: 1750, difficulty: 8.3, desc: '붉은 갈기를 휘날리며 끝없이 길게 뻗은 심해의 은빛 리본.' },
+    { id: 'a_astralray', name: '은하수 가오리',       emoji: '✨', rarity: 'legendary', region: 'abyss',  time: 'night', weather: 'any',   minWeight: 85.0, maxWeight: 290.0, basePrice: 1850, difficulty: 8.5, desc: '날갯짓할 때마다 푸른 별가루가 심연 속으로 흩뿌려진다.' },
+    { id: 'a_nebula',    name: '성운 고래상어',       emoji: '🐋', rarity: 'mythic',    region: 'abyss',  time: 'night', weather: 'any',   minWeight: 320.0,maxWeight: 980.0, basePrice: 3800, difficulty: 9.2, desc: '등 위에 은하수처럼 별빛 반점이 흐르는 장엄한 거인.' },
+    { id: 'a_leviathan', name: '공허의 별빛 레비아탄',emoji: '🌌', rarity: 'unknown',   region: 'abyss',  time: 'night', weather: 'any',   minWeight: 500.0,maxWeight: 1800.0,basePrice: 7500, difficulty: 9.8, desc: '물결 너머 우주와 바다가 만나는 경계에서 깨어난 미지의 존재.' }
+  ];
+
+  // 낚싯대 데이터 (8종)
+  const RODS_DATA = [
+    { id: 'bamboo',    name: '낡은 대나무 낚싯대', emoji: '🎋', price: 0,     minLevel: 1,  lure: 5,  luck: 0,   control: 10, resilience: 10, maxWeight: 6,    rgb: [0.79, 0.54, 0.08], desc: '할아버지 창고에서 찾은 정겨운 첫 낚싯대.' },
+    { id: 'fiber',     name: '항구 유리섬유 낚싯대',emoji: '🎣', price: 110,   minLevel: 1,  lure: 18, luck: 8,   control: 18, resilience: 16, maxWeight: 18,   rgb: [0.22, 0.74, 0.97], desc: '가볍고 탄력 있어 초보 낚시꾼에게 딱 맞는 입문용 장비.' },
+    { id: 'carbon',    name: '카본 스피닝 낚싯대', emoji: '⚡', price: 420,   minLevel: 3,  lure: 30, luck: 18,  control: 26, resilience: 24, maxWeight: 45,   rgb: [0.60, 0.65, 0.72], desc: '단단한 카본 소재로 중형 물고기도 안정적으로 끌어올린다.' },
+    { id: 'mistmoon',  name: '안개달 낚싯대',      emoji: '🌙', price: 1200,  minLevel: 5,  lure: 42, luck: 32,  control: 34, resilience: 34, maxWeight: 95,   rgb: [0.37, 0.92, 0.83], desc: '안개 호수의 달빛을 머금어 야행성 대어들을 매혹시킨다.' },
+    { id: 'coral',     name: '산호빛 낚싯대',      emoji: '🪸', price: 3200,  minLevel: 8,  lure: 54, luck: 48,  control: 44, resilience: 44, maxWeight: 210,  rgb: [0.98, 0.44, 0.52], desc: '화려한 산호 결정으로 장식되어 손맛과 제어력이 뛰어나다.' },
+    { id: 'storm',     name: '폭풍 파쇄 낚싯대',   emoji: '⛈️', price: 7500,  minLevel: 12, lure: 65, luck: 64,  control: 54, resilience: 58, maxWeight: 480,  rgb: [0.51, 0.55, 0.97], desc: '거친 파도와 폭풍 속에서도 흔들리지 않는 강력한 대물 전용대.' },
+    { id: 'abyssal',   name: '심연 발광 낚싯대',   emoji: '🔮', price: 16500, minLevel: 16, lure: 76, luck: 85,  control: 64, resilience: 72, maxWeight: 1100, rgb: [0.75, 0.52, 0.99], desc: '심해의 발광 광석으로 제작되어 어둠 속 거수를 끌어낸다.' },
+    { id: 'starlight', name: '물결 너머의 별빛대', emoji: '🌟', price: 38000, minLevel: 22, lure: 88, luck: 115, control: 78, resilience: 88, maxWeight: 3000, rgb: [0.99, 0.88, 0.28], desc: '전설의 장인이 별빛을 엮어 만든 궁극의 낚싯대.' }
+  ];
+
+  const BAITS_DATA = [
+    { id: 'worm',      name: '통통 지렁이',   emoji: '🪱', price: 25,  pack: 5, minLevel: 1,  lure: 20, luck: 6,   mutBonus: 0,     desc: '입질 속도를 빠르게 높여주는 기본 미끼.' },
+    { id: 'shrimp',    name: '반짝이 새우',   emoji: '🦐', price: 70,  pack: 5, minLevel: 2,  lure: 16, luck: 24,  mutBonus: 0.01,  desc: '드묾~희귀 등급 물고기들이 좋아하는 탱글한 새우.' },
+    { id: 'mistpetal', name: '안개꽃 떡밥',   emoji: '🌸', price: 160, pack: 5, minLevel: 5,  lure: 34, luck: 38,  mutBonus: 0.015, desc: '은은한 향기로 입질 속도와 행운을 동시에 끌어올린다.' },
+    { id: 'glowsquid', name: '발광 오징어살', emoji: '🦑', price: 380, pack: 5, minLevel: 10, lure: 26, luck: 68,  mutBonus: 0.025, desc: '전설·신화급 대어들을 유혹하는 심해 특제 미끼.' },
+    { id: 'stardust',  name: '별조각 미끼',   emoji: '✨', price: 900, pack: 5, minLevel: 15, lure: 44, luck: 115, mutBonus: 0.045, desc: '변이 확률과 미지 등급 출현율을 크게 올려주는 환상의 미끼.' }
+  ];
+
+  // 배 데이터 (3종 — 레벨 제한 없이 구매하면 즉시 해당 지역 해금!)
+  const BOATS_DATA = [
+    { id: 'rowboat',     name: '소박한 나룻배', emoji: '🛶', price: 350,  tier: 1, luckBonus: 3,  desc: '안개 호수로 이동할 수 있는 가벼운 나룻배. 행운 +3.' },
+    { id: 'wood_boat',   name: '통통 목조선',   emoji: '⛵', price: 1600, tier: 2, luckBonus: 8,  desc: '안개 호수·산호 절벽으로 항해할 수 있는 튼튼한 목조선. 선상 행운 +8.' },
+    { id: 'deep_vessel', name: '심해 탐사선',   emoji: '🚤', price: 8500, tier: 3, luckBonus: 16, desc: '모든 지역(심연 해구 포함) 탐험 가능! 서치라이트 탑재 · 선상 행운 +16.' }
+  ];
+
+  /* ============================================================================
+   * [2] 상태 관리 & localStorage 저장
+   * ============================================================================ */
+  const SAVE_KEY = 'mulgyeol_neomeo_save_v1';
+
+  function defaultState() {
+    return {
+      gold: 0, level: 1, xp: 0, region: 'harbor',
+      ownedRods: ['bamboo'], equippedRod: 'bamboo',
+      ownedBoats: [], equippedBoat: null,
+      baits: { worm: 3 }, equippedBait: 'worm',
+      inventory: [], dex: {},
+      stats: { totalCaught: 0, totalEarned: 0 },
+      settings: { sound: true, volume: 0.55, shake: true }
+    };
+  }
+
+  let state = loadState();
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return defaultState();
+      const p = JSON.parse(raw);
+      const b = defaultState();
+      return {
+        ...b, ...p,
+        baits: { ...b.baits, ...(p.baits || {}) },
+        stats: { ...b.stats, ...(p.stats || {}) },
+        settings: { ...b.settings, ...(p.settings || {}) }
+      };
+    } catch { return defaultState(); }
+  }
+
+  function saveState() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch {}
+  }
+
+  function xpForLevel(lv) { return Math.floor(40 * Math.pow(lv, 1.45)); }
+  function getEquippedRod() { return RODS_DATA.find(r => r.id === state.equippedRod) || RODS_DATA[0]; }
+  function getEquippedBait() {
+    if (!state.equippedBait || (state.baits[state.equippedBait] || 0) <= 0) return null;
+    return BAITS_DATA.find(b => b.id === state.equippedBait) || null;
+  }
+  function getRegion(id = state.region) { return REGIONS.find(r => r.id === id) || REGIONS[0]; }
+  function getFishById(id) { return FISH_DATA.find(f => f.id === id); }
+  function getMutationById(id) { return MUTATIONS.find(m => m.id === id) || null; }
+  function hasBoatRequirement(req) {
+    if (!req) return true;
+    const reqTier = BOATS_DATA.find(b => b.id === req)?.tier || 1;
+    return state.ownedBoats.some(id => (BOATS_DATA.find(b => b.id === id)?.tier || 0) >= reqTier);
+  }
+  function getBestBoat() {
+    let best = null;
+    for (const id of state.ownedBoats) {
+      const b = BOATS_DATA.find(x => x.id === id);
+      if (b && (!best || b.tier > best.tier)) best = b;
+    }
+    return best;
+  }
+
+  /* ============================================================================
+   * [3] Web Audio API 효과음 엔진
+   * ============================================================================ */
+  const SFX = (() => {
+    let ctx = null;
+    function ensureCtx() {
+      if (!state.settings.sound) return null;
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        ctx = new AC();
+      }
+      if (ctx.state === 'suspended') ctx.resume();
+      return ctx;
+    }
+    function playTone(f1, f2, dur, type = 'sine', gainVal = 0.25, delay = 0) {
+      const c = ensureCtx(); if (!c) return;
+      const t0 = c.currentTime + delay;
+      const osc = c.createOscillator();
+      const g = c.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(f1, t0);
+      if (f2 !== f1) osc.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t0 + dur);
+      const vol = gainVal * state.settings.volume;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(vol, t0 + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(g).connect(c.destination);
+      osc.start(t0); osc.stop(t0 + dur + 0.02);
+    }
+    function playNoise(dur, freq = 900, gainVal = 0.16, delay = 0) {
+      const c = ensureCtx(); if (!c) return;
+      const t0 = c.currentTime + delay;
+      const len = Math.floor(c.sampleRate * dur);
+      const buf = c.createBuffer(1, len, c.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      const src = c.createBufferSource(); src.buffer = buf;
+      const flt = c.createBiquadFilter(); flt.type = 'bandpass'; flt.frequency.setValueAtTime(freq, t0);
+      const g = c.createGain();
+      g.gain.setValueAtTime(gainVal * state.settings.volume, t0);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      src.connect(flt).connect(g).connect(c.destination);
+      src.start(t0); src.stop(t0 + dur + 0.02);
+    }
+    return {
+      cast() { playNoise(0.22, 1200, 0.22); playTone(260, 620, 0.18, 'triangle', 0.16); },
+      perfect() { playTone(660, 660, 0.12, 'sine', 0.22, 0); playTone(990, 990, 0.22, 'sine', 0.24, 0.08); },
+      splash() { playTone(420, 140, 0.16, 'sine', 0.2); playNoise(0.2, 650, 0.2, 0.03); },
+      bite() { playTone(740, 740, 0.1, 'triangle', 0.26, 0); playTone(1046, 1046, 0.18, 'triangle', 0.28, 0.09); playNoise(0.15, 800, 0.15, 0.02); },
+      success(hi = false) { (hi ? [523,659,784,1046,1318] : [523,659,784,1046]).forEach((n,i) => playTone(n, n, 0.24, 'triangle', 0.22, i*0.07)); },
+      fail() { playTone(320, 180, 0.25, 'sawtooth', 0.15, 0); playTone(210, 110, 0.3, 'sawtooth', 0.14, 0.14); },
+      snap() { playNoise(0.12, 2400, 0.32, 0); playTone(900, 120, 0.18, 'sawtooth', 0.22, 0); },
+      sell() { playTone(987, 987, 0.08, 'sine', 0.2, 0); playTone(1318, 1318, 0.18, 'sine', 0.24, 0.07); },
+      levelUp() { [440,554,659,880].forEach((n,i) => playTone(n, n, 0.28, 'sine', 0.24, i*0.08)); },
+      click() { playTone(540, 620, 0.05, 'sine', 0.1); }
+    };
+  })();
+
+  /* ============================================================================
+   * [4] 시간(6분 주기 낮/밤), 날씨, 랜덤 이벤트 시스템
+   * ============================================================================ */
+  const HALF_DAY_SECONDS = 360;
+  const env = {
+    cycleTime: 90, isNight: false, dayProgress: 0.25,
+    weather: 'clear', weatherTimer: 190,
+    fogFactor: 0, rainIntensity: 0, lightningAlpha: 0,
+    activeEvent: null, nextEventTimer: 105
+  };
+
+  function rollWeather() {
+    const list = Object.values(WEATHERS);
+    const total = list.reduce((s, w) => s + w.weight, 0);
+    let r = Math.random() * total;
+    for (const w of list) { r -= w.weight; if (r <= 0) return w.id; }
+    return 'clear';
+  }
+
+  function updateEnvironment(dt) {
+    const full = HALF_DAY_SECONDS * 2;
+    env.cycleTime = (env.cycleTime + dt) % full;
+    env.dayProgress = env.cycleTime / full;
+    const nowNight = env.cycleTime >= HALF_DAY_SECONDS;
+    if (nowNight !== env.isNight) {
+      env.isNight = nowNight;
+      showToast(nowNight ? '🌙 밤이 찾아왔습니다. 야행성 물고기들이 깨어납니다!' : '☀️ 아침 해가 떠올랐습니다!');
+    }
+
+    env.weatherTimer -= dt;
+    if (env.weatherTimer <= 0) {
+      const next = rollWeather();
+      env.weatherTimer = 150 + Math.random() * 110;
+      if (next !== env.weather) {
+        env.weather = next;
+        showToast(`${WEATHERS[next].icon} 날씨가 '${WEATHERS[next].name}'(으)로 바뀌었습니다.`);
+      }
+    }
+
+    const targetFog = env.weather === 'fog' ? 1 : (state.region === 'lake' ? 0.35 : 0);
+    const targetRain = env.weather === 'storm' ? 1 : (env.weather === 'rain' ? 0.58 : 0);
+    env.fogFactor += (targetFog - env.fogFactor) * Math.min(1, dt * 1.4);
+    env.rainIntensity += (targetRain - env.rainIntensity) * Math.min(1, dt * 1.6);
+
+    if (env.weather === 'storm' && Math.random() < dt * 0.11) env.lightningAlpha = 0.8;
+    if (env.lightningAlpha > 0) env.lightningAlpha = Math.max(0, env.lightningAlpha - dt * 2.8);
+
+    if (env.activeEvent) {
+      env.activeEvent.remaining -= dt;
+      const pct = Math.max(0, (env.activeEvent.remaining / env.activeEvent.duration) * 100);
+      document.getElementById('eventTimerFill').style.width = `${pct}%`;
+      if (env.activeEvent.remaining <= 0) {
+        showToast(`이벤트 '${env.activeEvent.name}'이(가) 종료되었습니다.`);
+        env.activeEvent = null;
+        document.getElementById('eventBanner').classList.remove('active');
+        env.nextEventTimer = 150 + Math.random() * 130;
+      }
+    } else {
+      env.nextEventTimer -= dt;
+      if (env.nextEventTimer <= 0) {
+        const picked = EVENTS[Math.floor(Math.random() * EVENTS.length)];
+        env.activeEvent = { ...picked, remaining: picked.duration };
+        document.getElementById('eventTitle').textContent = `${picked.name} 발생!`;
+        document.getElementById('eventDesc').textContent = picked.desc;
+        document.getElementById('eventBanner').classList.add('active');
+        SFX.levelUp();
+      }
+    }
+  }
+
+  /* ============================================================================
+   * [5] 자체 경량 WebGL 3D 엔진 (외부 라이브러리 없음)
+   * ============================================================================ */
+  const glCanvas = document.getElementById('glCanvas');
+  const fxCanvas = document.getElementById('fxCanvas');
+  const fxCtx = fxCanvas.getContext('2d');
+  const gl = glCanvas.getContext('webgl', { antialias: true, alpha: false });
+
+  let viewW = window.innerWidth;
+  let viewH = window.innerHeight;
+
+  function resizeCanvases() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    viewW = window.innerWidth;
+    viewH = window.innerHeight;
+    glCanvas.width = Math.floor(viewW * dpr);
+    glCanvas.height = Math.floor(viewH * dpr);
+    fxCanvas.width = Math.floor(viewW * dpr);
+    fxCanvas.height = Math.floor(viewH * dpr);
+    fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (gl) gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+  }
+  window.addEventListener('resize', resizeCanvases);
+  resizeCanvases();
+
+  const M4 = {
+    perspective(fovRad, aspect, near, far) {
+      const f = 1.0 / Math.tan(fovRad / 2);
+      const nf = 1 / (near - far);
+      return new Float32Array([
+        f / aspect, 0, 0, 0,
+        0, f, 0, 0,
+        0, 0, (far + near) * nf, -1,
+        0, 0, (2 * far * near) * nf, 0
+      ]);
+    },
+    lookAt(eye, target, up) {
+      let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+      let zl = Math.hypot(zx, zy, zz) || 1; zx /= zl; zy /= zl; zz /= zl;
+      let xx = up[1] * zz - up[2] * zy;
+      let xy = up[2] * zx - up[0] * zz;
+      let xz = up[0] * zy - up[1] * zx;
+      let xl = Math.hypot(xx, xy, xz) || 1; xx /= xl; xy /= xl; xz /= xl;
+      const yx = zy * xz - zz * xy;
+      const yy = zz * xx - zx * xz;
+      const yz = zx * xy - zy * xx;
+      return new Float32Array([
+        xx, yx, zx, 0,
+        xy, yy, zy, 0,
+        xz, yz, zz, 0,
+        -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+        -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+        -(zx * eye[0] + zy * eye[1] + zz * eye[2]),
+        1
+      ]);
+    },
+    mul(a, b) {
+      const out = new Float32Array(16);
+      for (let c = 0; c < 4; c++) {
+        for (let r = 0; r < 4; r++) {
+          out[c * 4 + r] =
+            a[0 * 4 + r] * b[c * 4 + 0] +
+            a[1 * 4 + r] * b[c * 4 + 1] +
+            a[2 * 4 + r] * b[c * 4 + 2] +
+            a[3 * 4 + r] * b[c * 4 + 3];
+        }
+      }
+      return out;
+    },
+    trs(tx, ty, tz, rx, ry, rz, sx, sy, sz) {
+      const cx = Math.cos(rx), sxr = Math.sin(rx);
+      const cy = Math.cos(ry), syr = Math.sin(ry);
+      const cz = Math.cos(rz), szr = Math.sin(rz);
+      const m00 = cy * cz + syr * sxr * szr;
+      const m01 = cx * szr;
+      const m02 = -syr * cz + cy * sxr * szr;
+      const m10 = -cy * szr + syr * sxr * cz;
+      const m11 = cx * cz;
+      const m12 = syr * szr + cy * sxr * cz;
+      const m20 = syr * cx;
+      const m21 = -sxr;
+      const m22 = cy * cx;
+      return new Float32Array([
+        m00 * sx, m01 * sx, m02 * sx, 0,
+        m10 * sy, m11 * sy, m12 * sy, 0,
+        m20 * sz, m21 * sz, m22 * sz, 0,
+        tx, ty, tz, 1
+      ]);
+    },
+    project(p, vp) {
+      const x = vp[0] * p[0] + vp[4] * p[1] + vp[8] * p[2] + vp[12];
+      const y = vp[1] * p[0] + vp[5] * p[1] + vp[9] * p[2] + vp[13];
+      const z = vp[2] * p[0] + vp[6] * p[1] + vp[10] * p[2] + vp[14];
+      const w = vp[3] * p[0] + vp[7] * p[1] + vp[11] * p[2] + vp[15];
+      if (w <= 0.05) return { x: -999, y: -999, visible: false };
+      return {
+        x: (x / w * 0.5 + 0.5) * viewW,
+        y: (1 - (y / w * 0.5 + 0.5)) * viewH,
+        z: z / w,
+        visible: true
+      };
+    }
+  };
+
+  function compileShader(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      console.error('Shader error:', gl.getShaderInfoLog(sh));
+    }
+    return sh;
+  }
+
+  function createProgram(vsSrc, fsSrc) {
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSrc));
+    gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      console.error('Link error:', gl.getProgramInfoLog(prog));
+    }
+    return prog;
+  }
+
+  const skyProg = createProgram(
+    `attribute vec2 aPos;
+     varying vec2 vUv;
+     void main() {
+       vUv = aPos * 0.5 + 0.5;
+       gl_Position = vec4(aPos, 0.9999, 1.0);
+     }`,
+    `precision mediump float;
+     varying vec2 vUv;
+     uniform vec3 uTopCol;
+     uniform vec3 uBotCol;
+     uniform float uLightning;
+     void main() {
+       vec3 col = mix(uBotCol, uTopCol, smoothstep(0.32, 0.98, vUv.y));
+       col = mix(col, vec3(0.95, 0.97, 1.0), uLightning);
+       gl_FragColor = vec4(col, 1.0);
+     }`
+  );
+
+  const solidProg = createProgram(
+    `attribute vec3 aPos;
+     attribute vec3 aNorm;
+     attribute vec3 aCol;
+     uniform mat4 uViewProj;
+     uniform mat4 uModel;
+     varying vec3 vWorldPos;
+     varying vec3 vNorm;
+     varying vec3 vCol;
+     void main() {
+       vec4 wp = uModel * vec4(aPos, 1.0);
+       vWorldPos = wp.xyz;
+       vNorm = normalize(mat3(uModel) * aNorm);
+       vCol = aCol;
+       gl_Position = uViewProj * wp;
+     }`,
+    `precision mediump float;
+     varying vec3 vWorldPos;
+     varying vec3 vNorm;
+     varying vec3 vCol;
+     uniform vec3 uSunDir;
+     uniform vec3 uSunCol;
+     uniform vec3 uAmbient;
+     uniform vec3 uLanternPos;
+     uniform vec3 uLanternCol;
+     uniform vec3 uFogCol;
+     uniform float uFogDensity;
+     uniform vec3 uCamPos;
+     uniform float uEmissive;
+     uniform float uAlpha;
+     void main() {
+       vec3 N = normalize(vNorm);
+       float diff = max(dot(N, normalize(uSunDir)), 0.0);
+       vec3 light = uAmbient + uSunCol * diff;
+       vec3 toL = uLanternPos - vWorldPos;
+       float distL = length(toL);
+       float att = 1.0 / (1.0 + 0.07 * distL + 0.024 * distL * distL);
+       float lDiff = max(dot(N, normalize(toL)), 0.0) * 0.72 + 0.28;
+       light += uLanternCol * att * lDiff;
+       vec3 col = mix(vCol * light, vCol * 1.2, uEmissive);
+       float camDist = length(vWorldPos - uCamPos);
+       float fogF = 1.0 - exp(-pow(camDist * uFogDensity, 2.0));
+       col = mix(col, uFogCol, clamp(fogF, 0.0, 0.93));
+       gl_FragColor = vec4(col, uAlpha);
+     }`
+  );
+
+  const waterProg = createProgram(
+    `attribute vec3 aPos;
+     uniform mat4 uViewProj;
+     uniform float uTime;
+     uniform float uWaveAmp;
+     varying vec3 vWorldPos;
+     varying vec3 vNorm;
+     void main() {
+       vec3 p = aPos;
+       float w1 = sin(p.x * 0.42 + uTime * 1.9) * cos(p.z * 0.34 + uTime * 1.3);
+       float w2 = sin((p.x * 0.75 - p.z * 0.58) + uTime * 2.5) * 0.45;
+       p.y += (w1 + w2) * uWaveAmp;
+       float dx = (0.42 * cos(p.x * 0.42 + uTime * 1.9) * cos(p.z * 0.34 + uTime * 1.3)
+                  + 0.75 * 0.45 * cos((p.x * 0.75 - p.z * 0.58) + uTime * 2.5)) * uWaveAmp;
+       float dz = (-0.34 * sin(p.x * 0.42 + uTime * 1.9) * sin(p.z * 0.34 + uTime * 1.3)
+                  - 0.58 * 0.45 * cos((p.x * 0.75 - p.z * 0.58) + uTime * 2.5)) * uWaveAmp;
+       vNorm = normalize(vec3(-dx, 1.0, -dz));
+       vWorldPos = p;
+       gl_Position = uViewProj * vec4(p, 1.0);
+     }`,
+    `precision mediump float;
+     varying vec3 vWorldPos;
+     varying vec3 vNorm;
+     uniform vec3 uCamPos;
+     uniform vec3 uSunDir;
+     uniform vec3 uSunCol;
+     uniform vec3 uWaterShallow;
+     uniform vec3 uWaterDeep;
+     uniform vec3 uSkyCol;
+     uniform vec3 uFogCol;
+     uniform float uFogDensity;
+     uniform vec3 uBobberPos;
+     uniform float uBobberActive;
+     uniform float uTime;
+     uniform float uGoldTint;
+     void main() {
+       vec3 N = normalize(vNorm);
+       vec3 V = normalize(uCamPos - vWorldPos);
+       vec3 L = normalize(uSunDir);
+       float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+       float depthMix = clamp((length(vWorldPos.xz) - 3.0) / 42.0, 0.0, 1.0);
+       vec3 baseCol = mix(uWaterShallow, uWaterDeep, depthMix);
+       float diff = max(dot(N, L), 0.0) * 0.55 + 0.45;
+       baseCol *= diff;
+       vec3 H = normalize(L + V);
+       float spec = pow(max(dot(N, H), 0.0), 46.0);
+       vec3 col = mix(baseCol, uSkyCol, fresnel * 0.52) + uSunCol * spec * 0.9;
+       col = mix(col, vec3(0.98, 0.80, 0.25), uGoldTint * (0.22 + spec * 0.4));
+       if (uBobberActive > 0.5) {
+         float d = length(vWorldPos.xz - uBobberPos.xz);
+         float ring = sin(d * 5.2 - uTime * 8.0) * exp(-d * 0.55);
+         col += vec3(0.75, 0.92, 1.0) * max(ring, 0.0) * 0.5;
+       }
+       float camDist = length(vWorldPos - uCamPos);
+       float fogF = 1.0 - exp(-pow(camDist * uFogDensity, 2.0));
+       col = mix(col, uFogCol, clamp(fogF, 0.0, 0.95));
+       float alpha = mix(0.72, 0.93, clamp(fresnel + fogF * 0.5, 0.0, 1.0));
+       gl_FragColor = vec4(col, alpha);
+     }`
+  );
+
+  function makeMesh(verts) {
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+    return { buf, count: verts.length / 9 };
+  }
+
+  function pushTri(out, a, b, c, n, col) {
+    out.push(
+      a[0],a[1],a[2], n[0],n[1],n[2], col[0],col[1],col[2],
+      b[0],b[1],b[2], n[0],n[1],n[2], col[0],col[1],col[2],
+      c[0],c[1],c[2], n[0],n[1],n[2], col[0],col[1],col[2]
+    );
+  }
+
+  function buildBoxMesh(col = [1, 1, 1]) {
+    const v = [];
+    const faces = [
+      { n:[ 0, 0, 1], p:[[-.5,-.5, .5],[ .5,-.5, .5],[ .5, .5, .5],[-.5, .5, .5]] },
+      { n:[ 0, 0,-1], p:[[ .5,-.5,-.5],[-.5,-.5,-.5],[-.5, .5,-.5],[ .5, .5,-.5]] },
+      { n:[ 0, 1, 0], p:[[-.5, .5, .5],[ .5, .5, .5],[ .5, .5,-.5],[-.5, .5,-.5]] },
+      { n:[ 0,-1, 0], p:[[-.5,-.5,-.5],[ .5,-.5,-.5],[ .5,-.5, .5],[-.5,-.5, .5]] },
+      { n:[ 1, 0, 0], p:[[ .5,-.5, .5],[ .5,-.5,-.5],[ .5, .5,-.5],[ .5, .5, .5]] },
+      { n:[-1, 0, 0], p:[[-.5,-.5,-.5],[-.5,-.5, .5],[-.5, .5, .5],[-.5, .5,-.5]] }
+    ];
+    for (const f of faces) {
+      pushTri(v, f.p[0], f.p[1], f.p[2], f.n, col);
+      pushTri(v, f.p[0], f.p[2], f.p[3], f.n, col);
+    }
+    return makeMesh(v);
+  }
+
+  function buildConeMesh(segs = 7, col = [1, 1, 1]) {
+    const v = [];
+    const top = [0, 0.5, 0], bot = [0, -0.5, 0];
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i / segs) * Math.PI * 2;
+      const a1 = ((i + 1) / segs) * Math.PI * 2;
+      const p0 = [Math.cos(a0) * 0.5, -0.5, Math.sin(a0) * 0.5];
+      const p1 = [Math.cos(a1) * 0.5, -0.5, Math.sin(a1) * 0.5];
+      const am = (a0 + a1) * 0.5;
+      const n = [Math.cos(am) * 0.89, 0.45, Math.sin(am) * 0.89];
+      pushTri(v, p1, p0, top, n, col);
+      pushTri(v, p0, p1, bot, [0, -1, 0], col);
+    }
+    return makeMesh(v);
+  }
+
+  function buildFishMesh(col = [1, 1, 1]) {
+    const v = [];
+    const nose = [0.65, 0, 0], tailBase = [-0.5, 0, 0];
+    const top = [0.05, 0.28, 0], bot = [0.05, -0.24, 0];
+    const left = [0.05, 0, 0.2], right = [0.05, 0, -0.2];
+    const tTop = [-0.95, 0.26, 0], tBot = [-0.95, -0.26, 0];
+    pushTri(v, nose, top, left, [0.4, 0.6, 0.6], col);
+    pushTri(v, nose, left, bot, [0.4, -0.6, 0.6], col);
+    pushTri(v, nose, right, top, [0.4, 0.6, -0.6], col);
+    pushTri(v, nose, bot, right, [0.4, -0.6, -0.6], col);
+    pushTri(v, tailBase, left, top, [-0.4, 0.6, 0.6], col);
+    pushTri(v, tailBase, bot, left, [-0.4, -0.6, 0.6], col);
+    pushTri(v, tailBase, top, right, [-0.4, 0.6, -0.6], col);
+    pushTri(v, tailBase, right, bot, [-0.4, -0.6, -0.6], col);
+    pushTri(v, tailBase, tTop, tBot, [0, 0, 1], col);
+    pushTri(v, tailBase, tBot, tTop, [0, 0, -1], col);
+    return makeMesh(v);
+  }
+
+  function buildWaterGrid(size = 110, segs = 54) {
+    const verts = [];
+    const half = size * 0.5;
+    const step = size / segs;
+    for (let iz = 0; iz < segs; iz++) {
+      for (let ix = 0; ix < segs; ix++) {
+        const x0 = -half + ix * step, x1 = x0 + step;
+        const z0 = -half + iz * step, z1 = z0 + step;
+        verts.push(x0, 0, z0, x0, 0, z1, x1, 0, z1);
+        verts.push(x0, 0, z0, x1, 0, z1, x1, 0, z0);
+      }
+    }
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+    return { buf, count: verts.length / 3 };
+  }
+
+  const skyQuadBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, skyQuadBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+
+  const waterMesh = buildWaterGrid(120, 56);
+  const meshCache = {};
+  function getColoredMesh(shape, col) {
+    const key = `${shape}_${col.map(c => Math.round(c * 100)).join('_')}`;
+    if (!meshCache[key]) {
+      if (shape === 'box') meshCache[key] = buildBoxMesh(col);
+      else if (shape === 'cone') meshCache[key] = buildConeMesh(7, col);
+      else if (shape === 'fish') meshCache[key] = buildFishMesh(col);
+    }
+    return meshCache[key];
+  }
+
+  let staticProps = [];
+  function buildRegionScene(regionId) {
+    staticProps = [];
+    const add = (shape, col, tx, ty, tz, sx, sy, sz, ry = 0, emissive = 0, alpha = 1) => {
+      staticProps.push({
+        mesh: getColoredMesh(shape, col),
+        model: M4.trs(tx, ty, tz, 0, ry, 0, sx, sy, sz),
+        emissive, alpha
+      });
+    };
+
+    const floorCol = regionId === 'abyss' ? [0.03, 0.04, 0.11]
+                   : regionId === 'reef' ? [0.16, 0.34, 0.42]
+                   : regionId === 'lake' ? [0.08, 0.19, 0.21]
+                   : [0.36, 0.34, 0.26];
+    add('box', floorCol, 0, -4.6, 0, 110, 1, 110);
+
+    if (regionId === 'harbor') {
+      add('box', [0.54, 0.33, 0.18], -4.2, 0.85, 0, 11.6, 0.28, 3.6);
+      add('box', [0.64, 0.40, 0.22], -4.2, 1.02, 0, 11.7, 0.08, 3.7);
+      for (const px of [-8.8, -5.2, -1.6, 1.2]) {
+        add('box', [0.32, 0.20, 0.11], px, -1.6, -1.5, 0.36, 5.2, 0.36);
+        add('box', [0.32, 0.20, 0.11], px, -1.6,  1.5, 0.36, 5.2, 0.36);
+      }
+      add('box', [0.68, 0.46, 0.24], -3.6, 1.48, -1.0, 0.85, 0.85, 0.85, 0.25);
+      add('box', [0.22, 0.25, 0.30], -1.8, 2.45, -1.35, 0.14, 2.9, 0.14);
+      add('box', [0.22, 0.25, 0.30], -1.35, 3.85, -1.35, 1.0, 0.12, 0.12);
+      add('box', [1.0, 0.92, 0.46],  -0.95, 3.52, -1.35, 0.32, 0.42, 0.32, 0, 1.0);
+
+      // 먼 섬 + 빨간 줄무늬 등대
+      add('cone', [0.28, 0.46, 0.32], 27, 1.0, 7, 18, 6.2, 15, 0.4);
+      add('cone', [0.36, 0.42, 0.36], 32, 0.6, 14, 11, 3.8, 10, 1.1);
+      add('box', [0.95, 0.96, 0.98], 27, 5.0, 7, 1.8, 5.2, 1.8);
+      add('box', [0.88, 0.22, 0.22], 27, 4.4, 7, 1.88, 1.1, 1.88);
+      add('box', [0.88, 0.22, 0.22], 27, 6.4, 7, 1.88, 1.0, 1.88);
+      add('box', [1.0, 0.94, 0.52],  27, 7.9, 7, 1.35, 0.95, 1.35, 0, 1.0);
+      add('cone', [0.82, 0.18, 0.18], 27, 8.9, 7, 2.3, 1.4, 2.3);
+
+      for (let i = 0; i < 16; i++) {
+        const rx = 4 + (i * 5.7 % 26) - 6;
+        const rz = ((i * 9.3) % 24) - 12;
+        add('cone', [0.16, 0.56, 0.38], rx, -3.0, rz, 0.7, 2.8, 0.7, i);
+      }
+    } else if (regionId === 'lake') {
+      add('box', [0.38, 0.28, 0.20], -4.2, 0.75, 0, 11.4, 0.24, 3.4);
+      for (const px of [-8.4, -4.6, -1.0, 1.1]) {
+        add('box', [0.24, 0.17, 0.12], px, -1.6, -1.4, 0.32, 5.0, 0.32);
+        add('box', [0.24, 0.17, 0.12], px, -1.6,  1.4, 0.32, 5.0, 0.32);
+      }
+      add('box', [0.20, 0.22, 0.24], -1.6, 2.3, -1.25, 0.12, 2.7, 0.12);
+      add('box', [0.68, 0.96, 0.85], -1.1, 3.25, -1.25, 0.38, 0.48, 0.38, 0, 1.0);
+      // 잔교 옆에 정박된 나룻배
+      add('box', [0.46, 0.26, 0.14], -0.4, 0.18, 2.9, 3.2, 0.48, 1.4, 0.22);
+      add('box', [0.60, 0.36, 0.18], -0.4, 0.42, 2.9, 3.3, 0.10, 1.48, 0.22);
+
+      for (let i = 0; i < 14; i++) {
+        const ang = -1.35 + (i / 13) * 2.7;
+        const dist = 28 + (i % 3) * 6;
+        const mx = Math.cos(ang) * dist;
+        const mz = Math.sin(ang) * dist;
+        add('cone', [0.14, 0.28, 0.30], mx, 3.2, mz, 14, 11 + (i % 3) * 4, 14, i);
+        const tx = Math.cos(ang) * (dist - 7);
+        const tz = Math.sin(ang) * (dist - 7);
+        add('box',  [0.28, 0.19, 0.12], tx, 0.9, tz, 0.5, 2.2, 0.5);
+        add('cone', [0.10, 0.34, 0.26], tx, 2.8, tz, 2.6, 3.6, 2.6, i);
+        add('cone', [0.12, 0.42, 0.30], tx, 4.6, tz, 2.0, 3.0, 2.0, i + 1);
+      }
+      for (let i = 0; i < 10; i++) {
+        add('box', [0.18, 0.52, 0.30], 4 + (i * 3.1 % 14), 0.08, ((i * 5.7) % 16) - 8, 1.1, 0.06, 1.1, i);
+      }
+    } else if (regionId === 'reef') {
+      add('cone', [0.46, 0.35, 0.40], 26, 4.5, 14, 15, 16, 13, 0.4);
+      add('cone', [0.54, 0.40, 0.44], 30, 3.2, 4, 11, 12, 10, 1.2);
+      add('cone', [0.42, 0.34, 0.42], 22, 2.8, -11, 13, 10, 12, 2.1);
+
+      const coralCols = [
+        [0.98, 0.42, 0.52], [0.98, 0.68, 0.18], [0.66, 0.48, 0.98],
+        [0.22, 0.85, 0.65], [0.22, 0.78, 0.98]
+      ];
+      for (let i = 0; i < 24; i++) {
+        const cx = 2 + (i * 4.9 % 22) - 4;
+        const cz = ((i * 7.3) % 22) - 11;
+        const col = coralCols[i % coralCols.length];
+        add('cone', col, cx, -2.5, cz, 1.4, 3.4 + (i % 3) * 0.9, 1.4, i * 0.7, 0.12);
+      }
+    } else if (regionId === 'abyss') {
+      for (let i = 0; i < 10; i++) {
+        const ang = -1.2 + (i / 9) * 2.4;
+        const dist = 20 + (i % 3) * 7;
+        add('cone', [0.08, 0.09, 0.18], Math.cos(ang) * dist, 1.2, Math.sin(ang) * dist, 7, 13 + (i % 3) * 4, 7, i);
+      }
+      const glowCols = [[0.22, 0.78, 0.99], [0.76, 0.48, 0.99], [0.96, 0.44, 0.72], [0.28, 0.94, 0.68]];
+      for (let i = 0; i < 18; i++) {
+        const gx = 3 + (i * 5.3 % 20) - 3;
+        const gz = ((i * 8.1) % 20) - 10;
+        add('cone', glowCols[i % glowCols.length], gx, -2.7, gz, 0.85, 3.2 + (i % 3), 0.85, i, 0.88);
+      }
+    }
+  }
+
+  const fishColorsNormal = [[0.10,0.22,0.34],[0.14,0.32,0.44],[0.18,0.28,0.38]];
+  const fishColorsAbyss  = [[0.25,0.88,1.0],[0.80,0.48,1.0],[1.0,0.42,0.75],[0.35,1.0,0.68]];
+  const swimmers = Array.from({ length: 16 }, (_, i) => ({
+    cx: 6 + (i % 4) * 4.5,
+    cz: ((i * 4.7) % 16) - 8,
+    radius: 2.2 + (i % 3) * 1.6,
+    angle: Math.random() * Math.PI * 2,
+    speed: (0.35 + Math.random() * 0.45) * (i % 2 === 0 ? 1 : -1),
+    depth: -1.1 - (i % 4) * 0.55,
+    scale: 0.65 + (i % 3) * 0.35,
+    colorIdx: i
+  }));
+
+  const CAM_MODES = [
+    { id: 'diag', name: '3D 사선', yaw: -0.52, pitch: 0.29, dist: 12.2 },
+    { id: 'back', name: '3인칭 뒤', yaw: -0.08, pitch: 0.24, dist: 10.6 },
+    { id: 'side', name: '3D 옆모습', yaw: -1.32, pitch: 0.22, dist: 13.8 }
+  ];
+  let camModeIdx = 0;
+  let camYaw = CAM_MODES[0].yaw;
+  let camPitch = CAM_MODES[0].pitch;
+  let camYawTarget = camYaw;
+  let camPitchTarget = camPitch;
+  let lastViewProj = M4.perspective(1, 1, 0.1, 100);
+
+  document.getElementById('hudCamPill').addEventListener('click', () => {
+    camModeIdx = (camModeIdx + 1) % CAM_MODES.length;
+    const m = CAM_MODES[camModeIdx];
+    camYawTarget = m.yaw;
+    camPitchTarget = m.pitch;
+    document.getElementById('hudCamText').textContent = m.name;
+    SFX.click();
+  });
+
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function lerp3(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; }
+
+  function getEnvLighting() {
+    const p = env.dayProgress;
+    const reg = getRegion();
+    if (reg.id === 'abyss') {
+      return {
+        skyTop: [0.02, 0.03, 0.10], skyBot: [0.08, 0.10, 0.24],
+        sunDir: [0.68, 0.52, 0.36], sunCol: [0.32, 0.38, 0.68],
+        ambient: [0.16, 0.18, 0.32], nightness: 1.0
+      };
+    }
+
+    const dayTop = [0.18, 0.52, 0.86],   dayBot = [0.62, 0.86, 0.98];
+    const duskTop = [0.22, 0.18, 0.44],  duskBot = [0.95, 0.52, 0.38];
+    const nightTop = [0.03, 0.06, 0.15], nightBot = [0.09, 0.15, 0.30];
+
+    let skyTop, skyBot, nightness;
+    if (p < 0.08) {
+      const t = p / 0.08;
+      skyTop = lerp3(duskTop, dayTop, t); skyBot = lerp3(duskBot, dayBot, t); nightness = lerp(0.5, 0, t);
+    } else if (p < 0.42) {
+      skyTop = dayTop; skyBot = dayBot; nightness = 0;
+    } else if (p < 0.52) {
+      const t = (p - 0.42) / 0.10;
+      if (t < 0.5) { skyTop = lerp3(dayTop, duskTop, t * 2); skyBot = lerp3(dayBot, duskBot, t * 2); nightness = t; }
+      else { skyTop = lerp3(duskTop, nightTop, (t - 0.5) * 2); skyBot = lerp3(duskBot, nightBot, (t - 0.5) * 2); nightness = lerp(0.5, 1, (t - 0.5) * 2); }
+    } else if (p < 0.94) {
+      skyTop = nightTop; skyBot = nightBot; nightness = 1;
+    } else {
+      const t = (p - 0.94) / 0.06;
+      skyTop = lerp3(nightTop, duskTop, t); skyBot = lerp3(nightBot, duskBot, t); nightness = lerp(1, 0.5, t);
+    }
+
+    if (env.weather === 'rain' || env.weather === 'storm') {
+      const d = env.weather === 'storm' ? 0.58 : 0.35;
+      skyTop = lerp3(skyTop, [0.10, 0.14, 0.22], d);
+      skyBot = lerp3(skyBot, [0.24, 0.30, 0.38], d);
+    } else if (env.weather === 'fog') {
+      skyTop = lerp3(skyTop, [0.55, 0.62, 0.68], 0.45);
+      skyBot = lerp3(skyBot, [0.74, 0.80, 0.85], 0.55);
+    }
+
+    const sunCol = lerp3([1.0, 0.95, 0.84], [0.35, 0.46, 0.72], nightness);
+    const ambient = lerp3([0.46, 0.50, 0.58], [0.18, 0.22, 0.34], nightness);
+    return {
+      skyTop, skyBot,
+      sunDir: [0.68, 0.52 - nightness * 0.15, 0.36],
+      sunCol, ambient, nightness
+    };
+  }
+
+  const solidLocs = {
+    aPos: gl.getAttribLocation(solidProg, 'aPos'),
+    aNorm: gl.getAttribLocation(solidProg, 'aNorm'),
+    aCol: gl.getAttribLocation(solidProg, 'aCol'),
+    uViewProj: gl.getUniformLocation(solidProg, 'uViewProj'),
+    uModel: gl.getUniformLocation(solidProg, 'uModel'),
+    uSunDir: gl.getUniformLocation(solidProg, 'uSunDir'),
+    uSunCol: gl.getUniformLocation(solidProg, 'uSunCol'),
+    uAmbient: gl.getUniformLocation(solidProg, 'uAmbient'),
+    uLanternPos: gl.getUniformLocation(solidProg, 'uLanternPos'),
+    uLanternCol: gl.getUniformLocation(solidProg, 'uLanternCol'),
+    uFogCol: gl.getUniformLocation(solidProg, 'uFogCol'),
+    uFogDensity: gl.getUniformLocation(solidProg, 'uFogDensity'),
+    uCamPos: gl.getUniformLocation(solidProg, 'uCamPos'),
+    uEmissive: gl.getUniformLocation(solidProg, 'uEmissive'),
+    uAlpha: gl.getUniformLocation(solidProg, 'uAlpha')
+  };
+
+  function drawSolidMesh(mesh, model, emissive = 0, alpha = 1) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buf);
+    gl.enableVertexAttribArray(solidLocs.aPos);
+    gl.vertexAttribPointer(solidLocs.aPos, 3, gl.FLOAT, false, 36, 0);
+    gl.enableVertexAttribArray(solidLocs.aNorm);
+    gl.vertexAttribPointer(solidLocs.aNorm, 3, gl.FLOAT, false, 36, 12);
+    gl.enableVertexAttribArray(solidLocs.aCol);
+    gl.vertexAttribPointer(solidLocs.aCol, 3, gl.FLOAT, false, 36, 24);
+    gl.uniformMatrix4fv(solidLocs.uModel, false, model);
+    gl.uniform1f(solidLocs.uEmissive, emissive);
+    gl.uniform1f(solidLocs.uAlpha, alpha);
+    gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+  }
+
+  function getPlayerWorldBase(now) {
+    const reg = getRegion();
+    if (reg.usesBoat) {
+      const bob = Math.sin(now * 0.0024) * 0.12;
+      return [0.4, 0.55 + bob, 0];
+    }
+    return [0.85, 1.06, 0];
+  }
+
+  function getRodTipWorld(now) {
+    const base = getPlayerWorldBase(now);
+    let pitch = 0.55;
+    if (fishing.phase === 'charging') pitch = 0.55 + fishing.power * 0.55;
+    if (fishing.phase === 'reeling') pitch = 0.22 + Math.sin(now * 0.028) * 0.1;
+    const len = 3.1;
+    return [
+      base[0] + 0.35 + Math.cos(pitch) * len,
+      base[1] + 1.05 + Math.sin(pitch) * len,
+      base[2] + (fishing.phase === 'reeling' ? (fishing.fishPos - 50) * 0.012 : 0)
+    ];
+  }
+
+  /* ============================================================================
+   * [6] 낚시 핵심 게임 루프 (3D 월드 좌표 연동)
+   * ============================================================================ */
+  const fishing = {
+    phase: 'idle',
+    power: 0, powerDir: 1, castPower: 0, isPerfectCast: false,
+    flyT: 0,
+    bobberStart: [3, 3, 0], bobberTarget: [10, 0, 0], bobberPos: [10, 0, 0],
+    waitTimer: 0, biteTimer: 0, biteMaxTime: 1.5,
+    hookedFish: null, hookedWeight: 0, hookedMutation: null, isOverweight: false,
+    reelHolding: false, zonePos: 30, zoneVel: 0, zoneWidth: 22,
+    fishPos: 50, fishTarget: 50, fishVel: 0, fishAIWait: 0,
+    progress: 26, tension: 0
+  };
+
+  const floatingTexts = [];
+  const splashes = [];
+  const rain2D = Array.from({ length: 120 }, () => ({ x: Math.random() * 1600, y: Math.random() * 900, len: 14 + Math.random() * 14, spd: 520 + Math.random() * 280 }));
+  const stars2D = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random() * 0.42, r: 0.9 + Math.random() * 1.5, ph: Math.random() * 6.28 }));
+  const meteors2D = [];
+  let screenShake = 0;
+
+  function addFloatingText(text, x, y, color = '#fff', size = 22) {
+    floatingTexts.push({ text, x, y, color, size, life: 1.35, maxLife: 1.35 });
+  }
+  function addSplashAtWorld(wp, count = 12) {
+    const sp = M4.project(wp, lastViewProj);
+    if (!sp.visible) return;
+    for (let i = 0; i < count; i++) {
+      const a = -Math.PI * (0.15 + Math.random() * 0.7);
+      const s = 70 + Math.random() * 140;
+      splashes.push({ x: sp.x, y: sp.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.45 + Math.random() * 0.35 });
+    }
+  }
+
+  function startCharging() {
+    if (activeModal || resultOpen || fishing.phase !== 'idle') return;
+    fishing.phase = 'charging';
+    fishing.power = 0; fishing.powerDir = 1;
+    updateActionHint();
+  }
+
+  function releaseCast() {
+    if (fishing.phase !== 'charging') return;
+    const p = fishing.power;
+    fishing.castPower = Math.max(0.18, p);
+    fishing.isPerfectCast = (p >= 0.88 && p <= 0.99);
+
+    const tip = getRodTipWorld(performance.now());
+    const dist = 5.2 + fishing.castPower * 12.5;
+    const zSpread = (Math.random() - 0.5) * 1.6;
+    fishing.bobberStart = [...tip];
+    fishing.bobberTarget = [tip[0] + dist, 0.06, zSpread];
+    fishing.bobberPos = [...tip];
+    fishing.flyT = 0;
+    fishing.phase = 'flying';
+
+    SFX.cast();
+    if (fishing.isPerfectCast) {
+      SFX.perfect();
+      const sp = M4.project(tip, lastViewProj);
+      addFloatingText('✨ 완벽! (행운 보너스)', sp.visible ? sp.x : viewW * 0.4, (sp.visible ? sp.y : viewH * 0.4) - 40, '#fde047', 23);
+    }
+    updateActionHint();
+  }
+
+  function beginWaiting() {
+    fishing.phase = 'waiting';
+    addSplashAtWorld(fishing.bobberTarget, 10);
+    SFX.splash();
+
+    const rod = getEquippedRod();
+    const bait = getEquippedBait();
+    const totalLure = rod.lure + (bait ? bait.lure : 0);
+    const lureFactor = Math.max(0.24, 1 - totalLure * 0.0068);
+    const eventFactor = (env.activeEvent && env.activeEvent.id === 'frenzy') ? 0.55 : 1;
+    fishing.waitTimer = Math.max(1.1, (3 + Math.random() * 9) * lureFactor * eventFactor);
+    updateActionHint();
+  }
+
+  function triggerBite() {
+    fishing.phase = 'bite';
+    fishing.biteTimer = fishing.biteMaxTime;
+    addSplashAtWorld(fishing.bobberPos, 16);
+    SFX.bite();
+    if (state.settings.shake) screenShake = 6;
+    updateActionHint();
+  }
+
+  function reactToBite() {
+    if (fishing.phase !== 'bite') return;
+    const bait = getEquippedBait();
+    if (bait) {
+      state.baits[bait.id] = Math.max(0, (state.baits[bait.id] || 0) - 1);
+      if (state.baits[bait.id] === 0) showToast(`${bait.emoji} ${bait.name}을(를) 모두 사용했습니다.`);
+      saveState(); updateHUD();
+    }
+
+    const rolled = rollCatch(bait);
+    fishing.hookedFish = rolled.fish;
+    fishing.hookedWeight = rolled.weight;
+    fishing.hookedMutation = rolled.mutation;
+
+    const rod = getEquippedRod();
+    fishing.isOverweight = rolled.weight > rod.maxWeight;
+    fishing.phase = 'reeling';
+    fishing.reelHolding = false;
+    fishing.zoneWidth = Math.min(44, 15 + rod.control * 0.34);
+    fishing.zonePos = (100 - fishing.zoneWidth) * 0.5;
+    fishing.zoneVel = 0;
+    fishing.fishPos = 50;
+    fishing.fishTarget = 30 + Math.random() * 40;
+    fishing.fishVel = 0;
+    fishing.fishAIWait = 0.25;
+    fishing.progress = 26;
+    fishing.tension = 0;
+
+    document.getElementById('reelFish').textContent = rolled.fish.emoji;
+    document.getElementById('reelZone').style.width = `${fishing.zoneWidth}%`;
+    document.getElementById('reelWarning').classList.toggle('show', fishing.isOverweight);
+    document.getElementById('reelTensionWrap').classList.toggle('show', fishing.isOverweight);
+    document.getElementById('reelOverlay').classList.add('active');
+    updateActionHint();
+  }
+
+  function rollCatch(usedBait) {
+    const rod = getEquippedRod();
+    const region = getRegion();
+    const currentTime = env.isNight ? 'night' : 'day';
+    let pool = FISH_DATA.filter(f =>
+      f.region === region.id &&
+      (f.time === 'any' || f.time === currentTime) &&
+      (f.weather === 'any' || f.weather === env.weather)
+    );
+    if (pool.length === 0) pool = FISH_DATA.filter(f => f.region === region.id);
+
+    let boatLuck = 0;
+    if (region.requiredBoat) {
+      const bestBoat = getBestBoat();
+      if (bestBoat) boatLuck = bestBoat.luckBonus;
+    }
+    const totalLuck = rod.luck + (usedBait ? usedBait.luck : 0) + boatLuck
+      + (fishing.isPerfectCast ? 35 : 0)
+      + Math.round(fishing.castPower * 18)
+      + (env.activeEvent?.id === 'golden_tide' ? 25 : 0)
+      + (env.activeEvent?.id === 'meteor' ? 40 : 0);
+
+    const weighted = pool.map(f => {
+      const rInfo = RARITIES[f.rarity];
+      let w = rInfo.weight;
+      if (rInfo.order >= 3) w *= 1 + (totalLuck / 100) * (rInfo.order - 1.5) * 0.9;
+      else if (rInfo.order === 1) w *= Math.max(0.45, 1 - totalLuck * 0.0025);
+      if (f.time !== 'any') w *= 1.35;
+      if (f.weather !== 'any') w *= 1.45;
+      if (env.activeEvent?.id === 'meteor' && rInfo.order >= 4) w *= 1.65;
+      return { fish: f, weight: w };
+    });
+
+    let r = Math.random() * weighted.reduce((a, b) => a + b.weight, 0);
+    let chosen = weighted[0].fish;
+    for (const item of weighted) { r -= item.weight; if (r <= 0) { chosen = item.fish; break; } }
+
+    let weight = chosen.minWeight + (chosen.maxWeight - chosen.minWeight) * Math.pow(Math.random(), 1.25);
+    if (env.activeEvent?.id === 'giant_surge') weight *= 1.5;
+
+    let mutation = null;
+    const baitMut = usedBait ? usedBait.mutBonus : 0;
+    for (const m of MUTATIONS) {
+      let c = m.chance + baitMut * 0.35;
+      if (m.id === 'starlight' && env.activeEvent?.id === 'meteor') c *= 4;
+      if (m.id === 'giant' && env.activeEvent?.id === 'giant_surge') c *= 4;
+      if (m.id === 'golden' && env.activeEvent?.id === 'golden_tide') c *= 4;
+      if (m.id === 'glowing' && region.id === 'abyss') c *= 2.2;
+      if (Math.random() < c) { mutation = m; break; }
+    }
+    if (mutation && mutation.weightMult > 1) weight *= mutation.weightMult;
+    weight = Math.round(weight * 100) / 100;
+    return { fish: chosen, weight, mutation };
+  }
+
+  function calcFishPrice(fish, weight, mutation) {
+    const avg = (fish.minWeight + fish.maxWeight) / 2;
+    return Math.max(1, Math.round(fish.basePrice * (weight / avg) * (mutation ? mutation.priceMult : 1)));
+  }
+
+  function finishReelSuccess() {
+    document.getElementById('reelOverlay').classList.remove('active');
+    const fish = fishing.hookedFish, weight = fishing.hookedWeight, mut = fishing.hookedMutation;
+    const price = calcFishPrice(fish, weight, mut);
+    const rInfo = RARITIES[fish.rarity];
+
+    const isNew = !state.dex[fish.id];
+    const isRecord = !isNew && weight > (state.dex[fish.id]?.maxWeight || 0);
+    if (isNew) state.dex[fish.id] = { count: 1, maxWeight: weight, firstCaughtAt: Date.now() };
+    else {
+      state.dex[fish.id].count += 1;
+      if (weight > state.dex[fish.id].maxWeight) state.dex[fish.id].maxWeight = weight;
+    }
+
+    state.inventory.push({
+      uid: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      fishId: fish.id, weight, mutationId: mut ? mut.id : null, price, caughtAt: Date.now()
+    });
+    state.stats.totalCaught += 1;
+
+    const xpGain = Math.round(rInfo.xp * (isNew ? 1.5 : 1) * (mut ? 1.3 : 1));
+    gainXp(xpGain);
+    saveState(); updateHUD();
+    SFX.success(rInfo.order >= 4);
+    addSplashAtWorld(fishing.bobberPos, 20);
+
+    fishing.phase = 'idle';
+    updateActionHint();
+    openResultCard(fish, weight, mut, price, xpGain, isNew, isRecord);
+  }
+
+  function finishReelFail(reasonText, snapped = false) {
+    document.getElementById('reelOverlay').classList.remove('active');
+    fishing.phase = 'idle';
+    if (snapped) { SFX.snap(); if (state.settings.shake) screenShake = 11; }
+    else SFX.fail();
+    addFloatingText(reasonText, viewW * 0.5, viewH * 0.45, '#f87171', 23);
+    updateActionHint();
+  }
+
+  function gainXp(amount) {
+    state.xp += amount;
+    let leveled = false;
+    while (state.xp >= xpForLevel(state.level)) {
+      state.xp -= xpForLevel(state.level);
+      state.level += 1;
+      leveled = true;
+    }
+    if (leveled) {
+      SFX.levelUp();
+      showToast(`🎉 레벨 업! Lv.${state.level} 달성! 상점에서 새 낚싯대를 확인해보세요!`);
+    }
+  }
+
+  function updateFishing(dt, now) {
+    if (fishing.phase === 'charging') {
+      fishing.power += fishing.powerDir * 1.45 * dt;
+      if (fishing.power >= 1) { fishing.power = 1; fishing.powerDir = -1; }
+      else if (fishing.power <= 0) { fishing.power = 0; fishing.powerDir = 1; }
+    } else if (fishing.phase === 'flying') {
+      fishing.flyT += dt * 2.05;
+      const t = Math.min(1, fishing.flyT);
+      const s = fishing.bobberStart, e = fishing.bobberTarget;
+      const arc = 2.4 + fishing.castPower * 3.4;
+      fishing.bobberPos = [
+        lerp(s[0], e[0], t),
+        lerp(s[1], e[1], t) + Math.sin(t * Math.PI) * arc,
+        lerp(s[2], e[2], t)
+      ];
+      if (t >= 1) beginWaiting();
+    } else if (fishing.phase === 'waiting') {
+      fishing.bobberPos[1] = 0.05 + Math.sin(now * 0.004) * 0.1;
+      fishing.waitTimer -= dt;
+      if (fishing.waitTimer <= 0) triggerBite();
+    } else if (fishing.phase === 'bite') {
+      fishing.bobberPos[1] = -0.18 + Math.sin(now * 0.045) * 0.16;
+      fishing.biteTimer -= dt;
+      if (fishing.biteTimer <= 0) {
+        fishing.phase = 'idle';
+        SFX.fail();
+        const sp = M4.project(fishing.bobberPos, lastViewProj);
+        addFloatingText('놓쳤다…', sp.visible ? sp.x : viewW * 0.5, (sp.visible ? sp.y : viewH * 0.5) - 30, '#fca5a5', 22);
+        updateActionHint();
+      }
+    } else if (fishing.phase === 'reeling') {
+      updateReelMinigame(dt, now);
+    }
+  }
+
+  function updateReelMinigame(dt, now) {
+    const rod = getEquippedRod();
+    const diff = fishing.hookedFish ? fishing.hookedFish.difficulty : 3;
+
+    fishing.zoneVel += (fishing.reelHolding ? 235 : -225) * dt;
+    fishing.zoneVel *= Math.pow(0.16, dt);
+    fishing.zoneVel = Math.max(-135, Math.min(135, fishing.zoneVel));
+    fishing.zonePos += fishing.zoneVel * dt;
+
+    const maxZone = 100 - fishing.zoneWidth;
+    if (fishing.zonePos < 0) { fishing.zonePos = 0; fishing.zoneVel *= -0.25; }
+    else if (fishing.zonePos > maxZone) { fishing.zonePos = maxZone; fishing.zoneVel *= -0.25; }
+
+    const calm = 1 - Math.min(0.28, rod.resilience * 0.0028);
+    fishing.fishAIWait -= dt;
+    if (fishing.fishAIWait <= 0) {
+      if (Math.random() < Math.min(0.65, 0.1 + diff * 0.055)) {
+        const jump = (18 + diff * 4.5) * (Math.random() < 0.5 ? -1 : 1);
+        fishing.fishTarget = Math.max(6, Math.min(94, fishing.fishPos + jump));
+      } else {
+        fishing.fishTarget = 8 + Math.random() * 84;
+      }
+      fishing.fishAIWait = Math.max(0.24, (1.28 - diff * 0.092) + Math.random() * 0.45);
+    }
+
+    const fSpeed = (20 + diff * 9.5) * calm;
+    const dx = fishing.fishTarget - fishing.fishPos;
+    const dVel = Math.max(-fSpeed, Math.min(fSpeed, dx * (2.6 + diff * 0.35)));
+    fishing.fishVel += (dVel - fishing.fishVel) * Math.min(1, dt * (5.5 + diff * 0.5));
+    fishing.fishPos = Math.max(5, Math.min(95, fishing.fishPos + fishing.fishVel * dt));
+
+    const inZone = fishing.fishPos >= fishing.zonePos - 2 && fishing.fishPos <= fishing.zonePos + fishing.zoneWidth + 2;
+    const gain = (20 + rod.resilience * 0.34) * (fishing.isOverweight ? 0.8 : 1);
+    const drain = Math.max(9, 19.5 - rod.resilience * 0.09) + diff * 0.7;
+
+    if (inZone) {
+      fishing.progress += gain * dt;
+      if (fishing.isOverweight) fishing.tension = Math.max(0, fishing.tension - 8 * dt);
+    } else {
+      fishing.progress -= drain * dt;
+      if (fishing.isOverweight) {
+        fishing.tension += (24 + Math.min(3.5, fishing.hookedWeight / rod.maxWeight) * 16) * dt;
+      }
+    }
+
+    fishing.bobberPos[0] = lerp(fishing.bobberTarget[0], 5.5, Math.max(0, fishing.progress / 100) * 0.65);
+    fishing.bobberPos[2] = (fishing.fishPos - 50) * 0.06;
+    fishing.bobberPos[1] = -0.05 + Math.sin(now * 0.032) * 0.14;
+    if (Math.random() < dt * 4.5) addSplashAtWorld(fishing.bobberPos, 2);
+
+    const zoneEl = document.getElementById('reelZone');
+    zoneEl.style.left = `${fishing.zonePos}%`;
+    zoneEl.classList.toggle('catching', inZone);
+    zoneEl.classList.toggle('losing', !inZone);
+    document.getElementById('reelFish').style.left = `${fishing.fishPos}%`;
+    document.getElementById('reelProgressFill').style.width = `${Math.max(0, Math.min(100, fishing.progress))}%`;
+    if (fishing.isOverweight) document.getElementById('reelTensionFill').style.width = `${Math.min(100, fishing.tension)}%`;
+
+    if (fishing.tension >= 100) finishReelFail('💥 무게 초과로 낚싯줄이 끊어졌다!', true);
+    else if (fishing.progress >= 100) finishReelSuccess();
+    else if (fishing.progress <= 0) finishReelFail('💨 물고기가 도망갔다…', false);
+  }
+
+  /* ============================================================================
+   * [7] 3D 렌더링 + 2D 오버레이(낚싯줄·별·비·느낌표·게이지)
+   * ============================================================================ */
+  function render3D(now, dt) {
+    const tSec = now * 0.001;
+    const reg = getRegion();
+    const lit = getEnvLighting();
+
+    camYaw += (camYawTarget - camYaw) * Math.min(1, dt * 6);
+    camPitch += (camPitchTarget - camPitch) * Math.min(1, dt * 6);
+    const mode = CAM_MODES[camModeIdx];
+    let targetDist = mode.dist;
+    if (fishing.phase === 'charging') targetDist += 1.2;
+    if (fishing.phase === 'reeling') targetDist -= 1.0;
+
+    const focusX = fishing.phase === 'waiting' || fishing.phase === 'bite' || fishing.phase === 'reeling'
+      ? lerp(2.8, fishing.bobberPos[0] * 0.45, 0.55) : 3.2;
+    const target = [focusX, 1.4, 0];
+    const shakeX = screenShake > 0.2 ? (Math.random() - 0.5) * screenShake * 0.04 : 0;
+    const shakeY = screenShake > 0.2 ? (Math.random() - 0.5) * screenShake * 0.04 : 0;
+    if (screenShake > 0.2) screenShake *= Math.pow(0.015, dt);
+
+    const camPos = [
+      target[0] - Math.cos(camYaw) * Math.cos(camPitch) * targetDist + shakeX,
+      target[1] + Math.sin(camPitch) * targetDist + 0.6 + shakeY,
+      target[2] + Math.sin(camYaw) * Math.cos(camPitch) * targetDist
+    ];
+
+    const proj = M4.perspective(50 * Math.PI / 180, viewW / Math.max(1, viewH), 0.2, 180);
+    const view = M4.lookAt(camPos, target, [0, 1, 0]);
+    const vp = M4.mul(proj, view);
+    lastViewProj = vp;
+
+    const fogCol = lit.skyBot;
+    const fogDensity = reg.id === 'abyss' ? 0.028 : (0.011 + env.fogFactor * 0.024);
+
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    gl.depthMask(false);
+    gl.useProgram(skyProg);
+    gl.bindBuffer(gl.ARRAY_BUFFER, skyQuadBuf);
+    const sPos = gl.getAttribLocation(skyProg, 'aPos');
+    gl.enableVertexAttribArray(sPos);
+    gl.vertexAttribPointer(sPos, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform3fv(gl.getUniformLocation(skyProg, 'uTopCol'), lit.skyTop);
+    gl.uniform3fv(gl.getUniformLocation(skyProg, 'uBotCol'), lit.skyBot);
+    gl.uniform1f(gl.getUniformLocation(skyProg, 'uLightning'), env.lightningAlpha);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.depthMask(true);
+
+    gl.useProgram(solidProg);
+    gl.uniformMatrix4fv(solidLocs.uViewProj, false, vp);
+    gl.uniform3fv(solidLocs.uSunDir, lit.sunDir);
+    gl.uniform3fv(solidLocs.uSunCol, lit.sunCol);
+    gl.uniform3fv(solidLocs.uAmbient, lit.ambient);
+    const lanternPos = reg.usesBoat ? [1.2, 2.2, 0] : [-0.95, 3.5, -1.35];
+    const lanternStrength = reg.id === 'abyss' ? 1.5 : (0.35 + lit.nightness * 1.15);
+    const lanternCol = reg.id === 'abyss'
+      ? [0.45 * lanternStrength, 0.85 * lanternStrength, 1.0 * lanternStrength]
+      : [1.0 * lanternStrength, 0.82 * lanternStrength, 0.42 * lanternStrength];
+    gl.uniform3fv(solidLocs.uLanternPos, lanternPos);
+    gl.uniform3fv(solidLocs.uLanternCol, lanternCol);
+    gl.uniform3fv(solidLocs.uFogCol, fogCol);
+    gl.uniform1f(solidLocs.uFogDensity, fogDensity);
+    gl.uniform3fv(solidLocs.uCamPos, camPos);
+
+    if (reg.id !== 'abyss') {
+      const sunColOrb = lit.nightness > 0.5 ? [0.88, 0.94, 1.0] : [1.0, 0.95, 0.72];
+      drawSolidMesh(getColoredMesh('box', sunColOrb), M4.trs(54, 21 - lit.nightness * 3, 24, 0.4, 0.6, 0.2, 3.6, 3.6, 3.6), 1.0, 1.0);
+    }
+
+    for (const obj of staticProps) {
+      drawSolidMesh(obj.mesh, obj.model, obj.emissive, obj.alpha);
+    }
+
+    const pBase = getPlayerWorldBase(now);
+    if (reg.usesBoat) {
+      const isDeep = reg.id === 'abyss' && state.ownedBoats.includes('deep_vessel');
+      const roll = Math.sin(now * 0.0021) * 0.045;
+      const by = pBase[1] - 0.35;
+      if (isDeep) {
+        drawSolidMesh(getColoredMesh('box', [0.16, 0.20, 0.28]), M4.trs(-0.6, by, 0, roll, 0, 0, 5.2, 0.75, 2.5));
+        drawSolidMesh(getColoredMesh('box', [0.22, 0.76, 0.98]), M4.trs(-0.6, by + 0.36, 0, roll, 0, 0, 5.3, 0.14, 2.56), 0.75);
+        drawSolidMesh(getColoredMesh('box', [0.22, 0.26, 0.36]), M4.trs(-1.8, by + 0.95, 0, roll, 0, 0, 1.9, 1.35, 1.9));
+        drawSolidMesh(getColoredMesh('box', [0.55, 0.92, 1.0]),  M4.trs(-0.9, by + 1.05, 0, roll, 0, 0, 0.22, 0.68, 1.45), 0.9);
+      } else {
+        drawSolidMesh(getColoredMesh('box', [0.52, 0.28, 0.14]), M4.trs(-0.5, by, 0, roll, 0, 0, 4.6, 0.68, 2.3));
+        drawSolidMesh(getColoredMesh('box', [0.70, 0.42, 0.20]), M4.trs(-0.5, by + 0.38, 0, roll, 0, 0, 4.7, 0.16, 2.38));
+        drawSolidMesh(getColoredMesh('box', [0.58, 0.34, 0.18]), M4.trs(-1.6, by + 0.55, 0, roll, 0, 0, 0.9, 0.35, 2.1));
+      }
+    }
+
+    const [px, py, pz] = pBase;
+    drawSolidMesh(getColoredMesh('box', [0.14, 0.24, 0.40]), M4.trs(px, py + 0.42, pz - 0.18, 0, 0, 0, 0.26, 0.84, 0.26));
+    drawSolidMesh(getColoredMesh('box', [0.14, 0.24, 0.40]), M4.trs(px, py + 0.42, pz + 0.18, 0, 0, 0, 0.26, 0.84, 0.26));
+    drawSolidMesh(getColoredMesh('box', [0.06, 0.52, 0.78]), M4.trs(px, py + 1.25, pz, 0, 0, 0, 0.50, 0.88, 0.66));
+    drawSolidMesh(getColoredMesh('box', [0.92, 0.24, 0.36]), M4.trs(px - 0.12, py + 1.66, pz, 0, 0, Math.sin(now * 0.005) * 0.15, 0.62, 0.18, 0.72));
+    drawSolidMesh(getColoredMesh('box', [0.08, 0.56, 0.82]), M4.trs(px + 0.25, py + 1.28, pz + 0.40, 0, 0, 0.4, 0.48, 0.22, 0.22));
+    drawSolidMesh(getColoredMesh('box', [0.08, 0.56, 0.82]), M4.trs(px + 0.25, py + 1.28, pz - 0.40, 0, 0, 0.4, 0.48, 0.22, 0.22));
+    drawSolidMesh(getColoredMesh('box', [0.98, 0.82, 0.66]), M4.trs(px, py + 2.02, pz, 0, 0, 0, 0.52, 0.52, 0.52));
+    drawSolidMesh(getColoredMesh('box', [0.92, 0.72, 0.12]), M4.trs(px, py + 2.30, pz, 0, 0, 0.06, 1.08, 0.10, 1.08));
+    drawSolidMesh(getColoredMesh('box', [0.92, 0.72, 0.12]), M4.trs(px, py + 2.48, pz, 0, 0, 0.06, 0.60, 0.30, 0.60));
+    drawSolidMesh(getColoredMesh('box', [0.90, 0.24, 0.24]), M4.trs(px, py + 2.38, pz, 0, 0, 0.06, 0.62, 0.08, 0.62));
+
+    const rod = getEquippedRod();
+    const rodTip = getRodTipWorld(now);
+    const handPos = [px + 0.35, py + 1.05, pz];
+    const rdx = rodTip[0] - handPos[0], rdy = rodTip[1] - handPos[1], rdz = rodTip[2] - handPos[2];
+    const rLen = Math.hypot(rdx, rdy, rdz);
+    const rPitch = Math.atan2(rdy, Math.hypot(rdx, rdz));
+    const rYaw = Math.atan2(-rdz, rdx);
+    drawSolidMesh(
+      getColoredMesh('box', rod.rgb),
+      M4.trs((handPos[0] + rodTip[0]) * 0.5, (handPos[1] + rodTip[1]) * 0.5, (handPos[2] + rodTip[2]) * 0.5, 0, rYaw, rPitch, rLen, 0.075, 0.075),
+      rod.id === 'abyssal' || rod.id === 'starlight' ? 0.55 : 0
+    );
+
+    const isFrenzy = env.activeEvent?.id === 'frenzy';
+    const isGiantEv = env.activeEvent?.id === 'giant_surge';
+    const isAbyss = reg.id === 'abyss';
+    for (const sw of swimmers) {
+      sw.angle += sw.speed * (isFrenzy ? 1.65 : 1) * dt;
+      const sx = sw.cx + Math.cos(sw.angle) * sw.radius;
+      const sz = sw.cz + Math.sin(sw.angle) * sw.radius;
+      const heading = -sw.angle + (sw.speed > 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
+      const sc = sw.scale * (isGiantEv ? 1.4 : 1);
+      const palette = isAbyss ? fishColorsAbyss : fishColorsNormal;
+      const fCol = palette[sw.colorIdx % palette.length];
+      drawSolidMesh(
+        getColoredMesh('fish', fCol),
+        M4.trs(sx, sw.depth + Math.sin(tSec * 2 + sw.colorIdx) * 0.15, sz, 0, heading, 0, sc, sc, sc),
+        isAbyss ? 0.85 : 0.05
+      );
+    }
+
+    if (fishing.phase !== 'idle' && fishing.phase !== 'charging') {
+      const [bx, by, bz] = fishing.bobberPos;
+      drawSolidMesh(getColoredMesh('box', [0.94, 0.24, 0.24]), M4.trs(bx, by + 0.14, bz, 0, tSec, 0, 0.28, 0.18, 0.28), 0.15);
+      drawSolidMesh(getColoredMesh('box', [0.98, 0.98, 1.0]),  M4.trs(bx, by - 0.04, bz, 0, tSec, 0, 0.26, 0.18, 0.26), 0.1);
+    }
+
+    gl.disableVertexAttribArray(solidLocs.aNorm);
+    gl.disableVertexAttribArray(solidLocs.aCol);
+
+    gl.useProgram(waterProg);
+    gl.bindBuffer(gl.ARRAY_BUFFER, waterMesh.buf);
+    const wPosLoc = gl.getAttribLocation(waterProg, 'aPos');
+    gl.enableVertexAttribArray(wPosLoc);
+    gl.vertexAttribPointer(wPosLoc, 3, gl.FLOAT, false, 0, 0);
+    gl.uniformMatrix4fv(gl.getUniformLocation(waterProg, 'uViewProj'), false, vp);
+    gl.uniform1f(gl.getUniformLocation(waterProg, 'uTime'), tSec);
+    const stormMul = env.weather === 'storm' ? 2.1 : (env.weather === 'rain' ? 1.35 : 1.0);
+    gl.uniform1f(gl.getUniformLocation(waterProg, 'uWaveAmp'), reg.waveAmp * stormMul);
+    gl.uniform3fv(gl.getUniformLocation(waterProg, 'uCamPos'), camPos);
+    gl.uniform3fv(gl.getUniformLocation(waterProg, 'uSunDir'), lit.sunDir);
+    gl.uniform3fv(gl.getUniformLocation(waterProg, 'uSunCol'), lit.sunCol);
+    const nMul = 1 - lit.nightness * 0.45;
+    gl.uniform3fv(gl.getUniformLocation(waterProg, 'uWaterShallow'), reg.waterShallow.map(v => v * nMul));
+    gl.uniform3fv(gl.getUniformLocation(waterProg, 'uWaterDeep'), reg.waterDeep.map(v => v * nMul));
+    gl.uniform3fv(gl.getUniformLocation(waterProg, 'uSkyCol'), lit.skyBot);
+    gl.uniform3fv(gl.getUniformLocation(waterProg, 'uFogCol'), fogCol);
+    gl.uniform1f(gl.getUniformLocation(waterProg, 'uFogDensity'), fogDensity);
+    gl.uniform3fv(gl.getUniformLocation(waterProg, 'uBobberPos'), fishing.bobberPos);
+    const bobOnWater = (fishing.phase === 'waiting' || fishing.phase === 'bite' || fishing.phase === 'reeling') ? 1.0 : 0.0;
+    gl.uniform1f(gl.getUniformLocation(waterProg, 'uBobberActive'), bobOnWater);
+    gl.uniform1f(gl.getUniformLocation(waterProg, 'uGoldTint'), env.activeEvent?.id === 'golden_tide' ? 1.0 : 0.0);
+    gl.drawArrays(gl.TRIANGLES, 0, waterMesh.count);
+
+    renderFXOverlay(now, dt, lit, vp, rodTip, pBase);
+  }
+
+  function renderFXOverlay(now, dt, lit, vp, rodTip, pBase) {
+    fxCtx.clearRect(0, 0, viewW, viewH);
+
+    const starAlpha = Math.max(lit.nightness * 0.85, env.activeEvent?.id === 'meteor' ? 0.65 : 0);
+    if (starAlpha > 0.15) {
+      for (const s of stars2D) {
+        const tw = 0.45 + 0.55 * Math.sin(now * 0.002 + s.ph);
+        fxCtx.fillStyle = `rgba(255,255,245,${starAlpha * tw})`;
+        fxCtx.beginPath();
+        fxCtx.arc(s.x * viewW, s.y * viewH, s.r, 0, Math.PI * 2);
+        fxCtx.fill();
+      }
+    }
+    if (env.activeEvent?.id === 'meteor' && Math.random() < dt * 3.8) {
+      meteors2D.push({ x: Math.random() * viewW * 1.1, y: Math.random() * viewH * 0.25, vx: -300 - Math.random() * 180, vy: 130 + Math.random() * 100, life: 0.72 });
+    }
+    for (let i = meteors2D.length - 1; i >= 0; i--) {
+      const m = meteors2D[i];
+      m.x += m.vx * dt; m.y += m.vy * dt; m.life -= dt;
+      if (m.life <= 0) { meteors2D.splice(i, 1); continue; }
+      const g = fxCtx.createLinearGradient(m.x, m.y, m.x - m.vx * 0.14, m.y - m.vy * 0.14);
+      g.addColorStop(0, `rgba(254,240,138,${m.life})`);
+      g.addColorStop(1, 'rgba(254,240,138,0)');
+      fxCtx.strokeStyle = g; fxCtx.lineWidth = 2.4;
+      fxCtx.beginPath(); fxCtx.moveTo(m.x, m.y); fxCtx.lineTo(m.x - m.vx * 0.14, m.y - m.vy * 0.14); fxCtx.stroke();
+    }
+
+    if (fishing.phase !== 'idle' && fishing.phase !== 'charging') {
+      const sag = fishing.phase === 'reeling' ? 0.15 : 1.05;
+      fxCtx.strokeStyle = (fishing.isOverweight && fishing.phase === 'reeling')
+        ? 'rgba(248, 113, 113, 0.92)' : 'rgba(241, 245, 249, 0.82)';
+      fxCtx.lineWidth = fishing.phase === 'reeling' ? 2.0 : 1.4;
+      fxCtx.beginPath();
+      let started = false;
+      const steps = 16;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const wp = [
+          lerp(rodTip[0], fishing.bobberPos[0], t),
+          lerp(rodTip[1], fishing.bobberPos[1], t) - Math.sin(t * Math.PI) * sag,
+          lerp(rodTip[2], fishing.bobberPos[2], t)
+        ];
+        const sp = M4.project(wp, vp);
+        if (!sp.visible) continue;
+        if (!started) { fxCtx.moveTo(sp.x, sp.y); started = true; }
+        else fxCtx.lineTo(sp.x, sp.y);
+      }
+      fxCtx.stroke();
+    }
+
+    if (fishing.phase === 'bite') {
+      const sp = M4.project([fishing.bobberPos[0], fishing.bobberPos[1] + 1.35, fishing.bobberPos[2]], vp);
+      if (sp.visible) {
+        const ratio = Math.max(0, fishing.biteTimer / fishing.biteMaxTime);
+        const pulse = 1 + Math.sin(now * 0.03) * 0.1;
+        fxCtx.save();
+        fxCtx.translate(sp.x, sp.y);
+        fxCtx.scale(pulse, pulse);
+        fxCtx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        fxCtx.beginPath(); fxCtx.arc(0, 0, 26, 0, Math.PI * 2); fxCtx.fill();
+        fxCtx.strokeStyle = ratio > 0.35 ? '#fbbf24' : '#ef4444';
+        fxCtx.lineWidth = 4.5;
+        fxCtx.beginPath(); fxCtx.arc(0, 0, 26, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio); fxCtx.stroke();
+        fxCtx.fillStyle = '#fef08a';
+        fxCtx.font = '900 30px Pretendard, sans-serif';
+        fxCtx.textAlign = 'center'; fxCtx.textBaseline = 'middle';
+        fxCtx.fillText('!', 0, 2);
+        fxCtx.restore();
+      }
+    }
+
+    if (fishing.phase === 'charging') {
+      const sp = M4.project([pBase[0], pBase[1] + 1.6, pBase[2]], vp);
+      const gx = (sp.visible ? sp.x : viewW * 0.35) - 62;
+      const gy = (sp.visible ? sp.y : viewH * 0.5) - 60;
+      const gw = 18, gh = 116;
+
+      fxCtx.save();
+      fxCtx.fillStyle = 'rgba(10, 18, 34, 0.84)';
+      fxCtx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      fxCtx.lineWidth = 1.6;
+      fxCtx.beginPath();
+      fxCtx.roundRect(gx, gy, gw, gh, 9);
+      fxCtx.fill(); fxCtx.stroke();
+
+      fxCtx.fillStyle = 'rgba(250, 204, 21, 0.45)';
+      fxCtx.fillRect(gx + 2, gy + gh * 0.01, gw - 4, gh * 0.11);
+
+      const fh = (gh - 4) * fishing.power;
+      const grad = fxCtx.createLinearGradient(0, gy + gh, 0, gy);
+      grad.addColorStop(0, '#38bdf8'); grad.addColorStop(0.75, '#4ade80'); grad.addColorStop(1, '#facc15');
+      fxCtx.fillStyle = grad;
+      fxCtx.beginPath();
+      fxCtx.roundRect(gx + 2, gy + gh - 2 - fh, gw - 4, fh, 5);
+      fxCtx.fill();
+
+      fxCtx.fillStyle = '#fde047';
+      fxCtx.font = '800 11px Pretendard, sans-serif';
+      fxCtx.textAlign = 'center';
+      fxCtx.fillText('완벽', gx + gw / 2, gy - 7);
+      fxCtx.restore();
+    }
+
+    for (let i = splashes.length - 1; i >= 0; i--) {
+      const sp = splashes[i];
+      sp.x += sp.vx * dt; sp.y += sp.vy * dt; sp.vy += 430 * dt; sp.life -= dt;
+      if (sp.life <= 0) { splashes.splice(i, 1); continue; }
+      fxCtx.fillStyle = `rgba(224,242,254,${Math.min(1, sp.life * 1.8)})`;
+      fxCtx.beginPath(); fxCtx.arc(sp.x, sp.y, 2.7, 0, Math.PI * 2); fxCtx.fill();
+    }
+
+    if (env.rainIntensity > 0.02) {
+      fxCtx.strokeStyle = `rgba(196,224,255,${0.44 * env.rainIntensity})`;
+      fxCtx.lineWidth = env.weather === 'storm' ? 1.6 : 1.1;
+      const wx = env.weather === 'storm' ? -10 : -3;
+      fxCtx.beginPath();
+      for (const r of rain2D) {
+        r.x += wx * 46 * dt;
+        r.y += r.spd * (0.7 + env.rainIntensity * 0.6) * dt;
+        if (r.y > viewH) { r.y = -20; r.x = Math.random() * (viewW + 180); }
+        if (r.x < -40) r.x = viewW + 40;
+        fxCtx.moveTo(r.x, r.y); fxCtx.lineTo(r.x + wx, r.y + r.len);
+      }
+      fxCtx.stroke();
+    }
+
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y -= 36 * dt; ft.life -= dt;
+      if (ft.life <= 0) { floatingTexts.splice(i, 1); continue; }
+      const a = Math.min(1, ft.life / (ft.maxLife * 0.45));
+      fxCtx.save();
+      fxCtx.font = `900 ${ft.size}px Pretendard, sans-serif`;
+      fxCtx.textAlign = 'center';
+      fxCtx.fillStyle = `rgba(0,0,0,${a * 0.6})`;
+      fxCtx.fillText(ft.text, ft.x + 2, ft.y + 2);
+      fxCtx.globalAlpha = a;
+      fxCtx.fillStyle = ft.color;
+      fxCtx.fillText(ft.text, ft.x, ft.y);
+      fxCtx.restore();
+    }
+  }
+
+  /* ============================================================================
+   * [8] UI 관리 (HUD / 가방 / 도감 / 상점 / 지도 / 설정 / 결과 팝업)
+   * ============================================================================ */
+  let activeModal = null, activeTab = '', invSort = 'rarity', resultOpen = false, resetArmed = false;
+
+  function formatGold(n) { return `${Math.floor(n).toLocaleString()} G`; }
+  function showToast(msg) {
+    const el = document.createElement('div');
+    el.className = 'toast'; el.textContent = msg;
+    document.getElementById('toastStack').appendChild(el);
+    setTimeout(() => el.remove(), 2500);
+  }
+
+  function updateHUD() {
+    document.getElementById('hudGold').textContent = formatGold(state.gold);
+    document.getElementById('hudLevel').textContent = `Lv.${state.level}`;
+    const need = xpForLevel(state.level);
+    document.getElementById('hudXpText').textContent = `${state.xp}/${need}`;
+    document.getElementById('hudXpFill').style.width = `${Math.min(100, (state.xp / need) * 100)}%`;
+
+    const reg = getRegion();
+    document.getElementById('hudRegionIcon').textContent = reg.icon;
+    document.getElementById('hudRegionName').textContent = reg.name;
+
+    const bait = getEquippedBait();
+    document.getElementById('hudBaitText').textContent = bait ? `${bait.name} (${state.baits[bait.id]}개)` : '미끼 없음';
+
+    document.getElementById('bagCountBadge').textContent = state.inventory.length;
+    document.getElementById('dexRateBadge').textContent = `${Math.round((Object.keys(state.dex).length / FISH_DATA.length) * 100)}%`;
+  }
+
+  function updateEnvHUD() {
+    const rem = Math.ceil(HALF_DAY_SECONDS - (env.cycleTime % HALF_DAY_SECONDS));
+    document.getElementById('hudTimeIcon').textContent = env.isNight ? '🌙' : '☀️';
+    document.getElementById('hudTimeText').textContent = `${env.isNight ? '밤' : '낮'} ${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, '0')}`;
+    const w = WEATHERS[env.weather];
+    document.getElementById('hudWeatherIcon').textContent = w.icon;
+    document.getElementById('hudWeatherText').textContent = w.name;
+  }
+
+  function updateActionHint() {
+    const el = document.getElementById('actionHint');
+    if (fishing.phase === 'reeling') { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    if (fishing.phase === 'idle') el.textContent = '화면 길게 누르기 또는 [스페이스바]로 캐스팅 · 우클릭 드래그로 3D 회전';
+    else if (fishing.phase === 'charging') el.textContent = '최상단 노란 구간에서 손을 떼면 "완벽!" 보너스!';
+    else if (fishing.phase === 'flying') el.textContent = '찌가 3D 바다 위로 날아가는 중…';
+    else if (fishing.phase === 'waiting') el.textContent = '입질을 기다리는 중… (물결에 집중하세요)';
+    else if (fishing.phase === 'bite') el.textContent = '⚡ 입질이다! 지금 바로 클릭 / 터치 / [스페이스바]!';
+  }
+
+  function rarityBadgeHTML(key) {
+    const r = RARITIES[key];
+    return r.rainbow
+      ? `<span class="rarity-badge rarity-unknown-bg">${r.name}</span>`
+      : `<span class="rarity-badge" style="background:${r.color}">${r.name}</span>`;
+  }
+
+  function openResultCard(fish, weight, mut, price, xpGain, isNew, isRecord) {
+    resultOpen = true;
+    const r = RARITIES[fish.rarity];
+    const card = document.getElementById('resultCard');
+    card.classList.toggle('rainbow-border', !!r.rainbow);
+    card.style.borderColor = r.rainbow ? '' : r.color;
+    card.style.boxShadow = r.rainbow ? '' : `0 18px 56px ${r.color}44`;
+
+    document.getElementById('resultNewWrap').innerHTML = isNew
+      ? `<div class="new-discovery">✨ 새로운 발견! 도감 등록 (+50% XP)</div>`
+      : (isRecord ? `<div class="new-discovery" style="background:linear-gradient(90deg,#0284c7,#38bdf8)">🏆 최고 무게 신기록!</div>` : '');
+    document.getElementById('resultEmoji').textContent = fish.emoji;
+    document.getElementById('resultBadges').innerHTML = rarityBadgeHTML(fish.rarity) + (mut ? ` <span class="mutation-tag">${mut.badge}</span>` : '');
+    document.getElementById('resultName').textContent = mut ? `${mut.name} ${fish.name}` : fish.name;
+    document.getElementById('resultDesc').textContent = fish.desc;
+    document.getElementById('resultWeight').textContent = `${weight.toFixed(2)} kg`;
+    document.getElementById('resultPrice').textContent = formatGold(price);
+    document.getElementById('resultXp').textContent = `+${xpGain} XP`;
+    document.getElementById('resultBackdrop').classList.add('open');
+  }
+
+  function closeResultCard() {
+    if (!resultOpen) return;
+    resultOpen = false;
+    document.getElementById('resultBackdrop').classList.remove('open');
+    SFX.click();
+  }
+  document.getElementById('resultOkBtn').addEventListener('click', closeResultCard);
+  document.getElementById('resultBackdrop').addEventListener('click', (e) => { if (e.target.id === 'resultBackdrop') closeResultCard(); });
+
+  function openModal(type, tab = '') {
+    if (fishing.phase === 'reeling') { showToast('릴 미니게임 중에는 창을 열 수 없습니다!'); return; }
+    SFX.click();
+    activeModal = type; resetArmed = false;
+    activeTab = tab || (type === 'dex' ? state.region : type === 'shop' ? 'rods' : type === 'inventory' ? 'fish' : '');
+    renderModal();
+    document.getElementById('modalBackdrop').classList.add('open');
+  }
+  function closeModal() {
+    if (!activeModal) return;
+    activeModal = null; resetArmed = false;
+    document.getElementById('modalBackdrop').classList.remove('open');
+    SFX.click();
+  }
+  document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
+  document.getElementById('modalBackdrop').addEventListener('click', (e) => { if (e.target.id === 'modalBackdrop') closeModal(); });
+  document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => openModal(b.dataset.modal)));
+  document.getElementById('hudRegionPill').addEventListener('click', () => openModal('map'));
+  document.getElementById('hudBaitPill').addEventListener('click', () => openModal('inventory', 'baits'));
+
+  function renderTabs(container, items) {
+    for (const t of items) {
+      const btn = document.createElement('button');
+      btn.className = `tab-btn ${activeTab === t.id ? 'active' : ''}`;
+      btn.textContent = t.label;
+      btn.onclick = () => { SFX.click(); activeTab = t.id; renderModal(); };
+      container.appendChild(btn);
+    }
+  }
+
+  function renderModal() {
+    const titleEl = document.getElementById('modalTitle');
+    const tabsEl = document.getElementById('modalTabs');
+    const bodyEl = document.getElementById('modalBody');
+    tabsEl.innerHTML = '';
+
+    if (activeModal === 'inventory') {
+      titleEl.textContent = '🎒 가방 (인벤토리)';
+      renderTabs(tabsEl, [{ id: 'fish', label: `잡은 물고기 (${state.inventory.length})` }, { id: 'baits', label: '보유 미끼' }]);
+      if (activeTab === 'fish') renderInventoryFish(bodyEl);
+      else renderInventoryBaits(bodyEl);
+    } else if (activeModal === 'dex') {
+      const found = Object.keys(state.dex).length;
+      titleEl.textContent = `📖 물고기 도감 (${found}/${FISH_DATA.length} · ${Math.round((found / FISH_DATA.length) * 100)}%)`;
+      renderTabs(tabsEl, REGIONS.map(r => ({ id: r.id, label: `${r.icon} ${r.name}` })));
+      renderDex(bodyEl);
+    } else if (activeModal === 'shop') {
+      titleEl.textContent = `🏪 항구 상점 (보유: ${formatGold(state.gold)})`;
+      renderTabs(tabsEl, [{ id: 'rods', label: '🎣 낚싯대' }, { id: 'baits', label: '🪱 미끼' }, { id: 'boats', label: '⛵ 배' }]);
+      renderShop(bodyEl);
+    } else if (activeModal === 'map') {
+      titleEl.textContent = '🗺️ 탐험 지도';
+      renderMap(bodyEl);
+    } else if (activeModal === 'settings') {
+      titleEl.textContent = '⚙️ 설정';
+      renderSettings(bodyEl);
+    }
+  }
+
+  function renderInventoryFish(body) {
+    const totalVal = state.inventory.reduce((s, it) => s + it.price, 0);
+    const list = [...state.inventory].sort((a, b) => {
+      const fa = getFishById(a.fishId), fb = getFishById(b.fishId);
+      if (invSort === 'rarity') return (RARITIES[fb.rarity].order - RARITIES[fa.rarity].order) || (b.price - a.price);
+      if (invSort === 'price') return b.price - a.price;
+      if (invSort === 'weight') return b.weight - a.weight;
+      return b.caughtAt - a.caughtAt;
+    });
+    body.innerHTML = `
+      <div class="toolbar">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span style="font-size:12px;color:var(--text-sub)">정렬</span>
+          <select class="select-input" id="invSortSelect">
+            <option value="rarity" ${invSort==='rarity'?'selected':''}>희귀도순</option>
+            <option value="price" ${invSort==='price'?'selected':''}>가격순</option>
+            <option value="weight" ${invSort==='weight'?'selected':''}>무게순</option>
+            <option value="recent" ${invSort==='recent'?'selected':''}>최신순</option>
+          </select>
+        </div>
+        <button class="btn btn-gold" id="sellAllBtn" ${list.length===0?'disabled':''}>💰 전체 판매 (${formatGold(totalVal)})</button>
+      </div>
+      ${list.length === 0 ? `<div style="text-align:center;padding:42px 12px;color:var(--text-sub)">가방이 비어 있습니다. 낚싯대를 던져 첫 물고기를 잡아보세요!</div>` : `<div class="card-grid" id="invGrid"></div>`}
+    `;
+    document.getElementById('invSortSelect').onchange = (e) => { invSort = e.target.value; renderModal(); };
+    document.getElementById('sellAllBtn').onclick = () => {
+      if (!state.inventory.length) return;
+      const earned = state.inventory.reduce((s, it) => s + it.price, 0);
+      const cnt = state.inventory.length;
+      state.gold += earned; state.stats.totalEarned += earned; state.inventory = [];
+      saveState(); updateHUD(); SFX.sell();
+      showToast(`💰 물고기 ${cnt}마리를 ${formatGold(earned)}에 모두 판매했습니다!`);
+      renderModal();
+    };
+    const grid = document.getElementById('invGrid');
+    if (!grid) return;
+    for (const item of list) {
+      const fish = getFishById(item.fishId); if (!fish) continue;
+      const mut = item.mutationId ? getMutationById(item.mutationId) : null;
+      const card = document.createElement('div');
+      card.className = 'item-card';
+      card.style.borderColor = `${RARITIES[fish.rarity].color}66`;
+      card.innerHTML = `
+        <div class="card-top">
+          <div class="card-emoji">${fish.emoji}</div>
+          <div style="min-width:0;flex:1">
+            <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:3px;">${rarityBadgeHTML(fish.rarity)}${mut ? `<span class="mutation-tag">${mut.name}</span>` : ''}</div>
+            <div style="font-weight:800;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${mut ? `${mut.name} ` : ''}${fish.name}</div>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text-sub);">
+          <span>⚖️ ${item.weight.toFixed(2)} kg</span><strong class="gold-text">${formatGold(item.price)}</strong>
+        </div>
+        <button class="btn btn-ghost" style="width:100%;padding:6px;">개별 판매</button>
+      `;
+      card.querySelector('button').onclick = () => {
+        const idx = state.inventory.findIndex(x => x.uid === item.uid);
+        if (idx >= 0) {
+          state.inventory.splice(idx, 1); state.gold += item.price; state.stats.totalEarned += item.price;
+          saveState(); updateHUD(); SFX.sell(); renderModal();
+        }
+      };
+      grid.appendChild(card);
+    }
+  }
+
+  function renderInventoryBaits(body) {
+    body.innerHTML = `
+      <div class="toolbar">
+        <span style="font-size:13px;color:var(--text-sub)">사용할 미끼를 선택하세요. 미끼는 입질 성공 시 1개 소모됩니다.</span>
+        <button class="btn btn-ghost" id="unequipBaitBtn">미끼 해제</button>
+      </div>
+      <div class="card-grid" id="baitInvGrid"></div>
+    `;
+    document.getElementById('unequipBaitBtn').onclick = () => { state.equippedBait = null; saveState(); updateHUD(); SFX.click(); renderModal(); };
+    const grid = document.getElementById('baitInvGrid');
+    for (const b of BAITS_DATA) {
+      const cnt = state.baits[b.id] || 0;
+      const eq = state.equippedBait === b.id && cnt > 0;
+      const card = document.createElement('div');
+      card.className = `item-card ${eq ? 'equipped' : ''} ${cnt === 0 ? 'locked' : ''}`;
+      card.innerHTML = `
+        <div class="card-top"><div class="card-emoji">${b.emoji}</div><div><div style="font-weight:800;font-size:14px;">${b.name}</div><div style="font-size:12px;color:#7dd3fc;">보유: ${cnt}개</div></div></div>
+        <div style="font-size:12px;color:var(--text-sub);">${b.desc}</div>
+        <div class="stat-list"><span>유인력 +${b.lure}</span><span>행운 +${b.luck}</span></div>
+        <button class="btn ${eq ? 'btn-success' : 'btn-primary'}" ${cnt === 0 ? 'disabled' : ''}>${eq ? '✓ 장착 중' : (cnt > 0 ? '장착하기' : '상점에서 구매')}</button>
+      `;
+      card.querySelector('button').onclick = () => { if (cnt <= 0) return; state.equippedBait = b.id; saveState(); updateHUD(); SFX.click(); renderModal(); };
+      grid.appendChild(card);
+    }
+  }
+
+  function renderDex(body) {
+    const list = FISH_DATA.filter(f => f.region === activeTab);
+    const found = list.filter(f => !!state.dex[f.id]).length;
+    const pct = Math.round((found / list.length) * 100);
+    const tLab = { any: '항상', day: '☀️ 낮', night: '🌙 밤' };
+    const wLab = { any: '모든 날씨', clear: '🌤️ 맑음', rain: '🌧️ 비', fog: '🌫️ 안개', storm: '⛈️ 폭풍' };
+    body.innerHTML = `
+      <div style="margin-bottom:14px;">
+        <div style="display:flex;justify-content:space-between;font-size:13px;"><strong>${getRegion(activeTab).name} 도감 완성률</strong><span>${found} / ${list.length} (${pct}%)</span></div>
+        <div class="progress-bar-inline"><div style="width:${pct}%"></div></div>
+      </div>
+      <div class="card-grid" id="dexGrid"></div>
+    `;
+    const grid = document.getElementById('dexGrid');
+    for (const f of list) {
+      const rec = state.dex[f.id];
+      const card = document.createElement('div');
+      card.className = 'item-card';
+      if (rec) card.style.borderColor = `${RARITIES[f.rarity].color}77`;
+      card.innerHTML = `
+        <div class="card-top">
+          <div class="card-emoji ${rec ? '' : 'silhouette'}">${f.emoji}</div>
+          <div style="min-width:0;flex:1;"><div style="margin-bottom:3px;">${rarityBadgeHTML(f.rarity)}</div><div style="font-weight:800;font-size:14px;">${rec ? f.name : '???'}</div></div>
+        </div>
+        <div style="font-size:11px;color:#94a3b8;">출현: ${tLab[f.time]} · ${wLab[f.weather]}</div>
+        <div style="font-size:12px;color:${rec ? '#cbd5e1' : '#64748b'};line-height:1.4;">${rec ? f.desc : '아직 발견하지 못한 물고기입니다.'}</div>
+        ${rec ? `<div style="display:flex;justify-content:space-between;font-size:11px;color:#7dd3fc;margin-top:auto;"><span>포획 ${rec.count}회</span><span>최대 ${rec.maxWeight.toFixed(2)} kg</span></div>` : ''}
+      `;
+      grid.appendChild(card);
+    }
+  }
+
+  function renderShop(body) {
+    body.innerHTML = `<div class="card-grid" id="shopGrid"></div>`;
+    const grid = document.getElementById('shopGrid');
+    if (activeTab === 'rods') {
+      for (const r of RODS_DATA) {
+        const owned = state.ownedRods.includes(r.id), eq = state.equippedRod === r.id;
+        const lvOk = state.level >= r.minLevel, gOk = state.gold >= r.price, canBuy = !owned && lvOk && gOk;
+        const card = document.createElement('div');
+        card.className = `item-card ${eq ? 'equipped' : ''} ${(!owned && !canBuy) ? 'locked' : ''}`;
+        card.innerHTML = `
+          <div class="card-top"><div class="card-emoji">${r.emoji}</div><div><div style="font-weight:800;font-size:14px;">${r.name}</div><div class="gold-text" style="font-size:12px;font-weight:700;">${r.price===0?'기본 지급':formatGold(r.price)}</div></div></div>
+          <div style="font-size:11.5px;color:var(--text-sub);">${r.desc}</div>
+          <div class="stat-list"><span>🧲 유인력 ${r.lure}</span><span>🍀 행운 ${r.luck}</span><span>🎯 제어력 ${r.control}</span><span>💚 회복력 ${r.resilience}</span><span style="grid-column:1/-1;color:#fde68a;">⚖️ 최대 무게 ${r.maxWeight} kg</span></div>
+          <button class="btn ${eq?'btn-success':(owned?'btn-primary':(canBuy?'btn-gold':'btn-ghost'))}" ${(!owned&&!canBuy)?'disabled':''}>
+            ${eq?'✓ 장착 중':(owned?'장착하기':(!lvOk?`🔒 Lv.${r.minLevel} 필요`:(!gOk?'🔒 골드 부족':`구매하기 (${formatGold(r.price)})`)))}
+          </button>
+        `;
+        card.querySelector('button').onclick = () => {
+          if (owned) { state.equippedRod = r.id; saveState(); SFX.click(); showToast(`${r.emoji} ${r.name} 장착!`); renderModal(); }
+          else if (canBuy) { state.gold -= r.price; state.ownedRods.push(r.id); state.equippedRod = r.id; saveState(); updateHUD(); SFX.sell(); showToast(`🎉 ${r.name} 구매 완료!`); renderModal(); }
+        };
+        grid.appendChild(card);
+      }
+    } else if (activeTab === 'baits') {
+      for (const b of BAITS_DATA) {
+        const lvOk = state.level >= b.minLevel, gOk = state.gold >= b.price, canBuy = lvOk && gOk;
+        const card = document.createElement('div');
+        card.className = `item-card ${!canBuy ? 'locked' : ''}`;
+        card.innerHTML = `
+          <div class="card-top"><div class="card-emoji">${b.emoji}</div><div><div style="font-weight:800;font-size:14px;">${b.name} (${b.pack}개)</div><div style="font-size:12px;"><span class="gold-text">${formatGold(b.price)}</span> · 보유 ${state.baits[b.id]||0}개</div></div></div>
+          <div style="font-size:11.5px;color:var(--text-sub);">${b.desc}</div>
+          <div class="stat-list"><span>🧲 유인력 +${b.lure}</span><span>🍀 행운 +${b.luck}</span></div>
+          <button class="btn ${canBuy?'btn-gold':'btn-ghost'}" ${!canBuy?'disabled':''}>${!lvOk?`🔒 Lv.${b.minLevel} 필요`:(!gOk?'🔒 골드 부족':`${b.pack}개 구매 (${formatGold(b.price)})`)}</button>
+        `;
+        card.querySelector('button').onclick = () => {
+          if (!canBuy) return;
+          state.gold -= b.price; state.baits[b.id] = (state.baits[b.id] || 0) + b.pack;
+          if (!state.equippedBait || (state.baits[state.equippedBait] || 0) <= 0) state.equippedBait = b.id;
+          saveState(); updateHUD(); SFX.sell(); showToast(`${b.emoji} ${b.name} ${b.pack}개 구매!`); renderModal();
+        };
+        grid.appendChild(card);
+      }
+    } else if (activeTab === 'boats') {
+      for (const b of BOATS_DATA) {
+        const owned = state.ownedBoats.includes(b.id), gOk = state.gold >= b.price, canBuy = !owned && gOk;
+        const card = document.createElement('div');
+        card.className = `item-card ${owned ? 'equipped' : (!canBuy ? 'locked' : '')}`;
+        card.innerHTML = `
+          <div class="card-top"><div class="card-emoji">${b.emoji}</div><div><div style="font-weight:800;font-size:15px;">${b.name}</div><div class="gold-text" style="font-size:12px;font-weight:700;">${formatGold(b.price)}</div></div></div>
+          <div style="font-size:12px;color:var(--text-sub);line-height:1.45;">${b.desc}</div>
+          <button class="btn ${owned?'btn-success':(canBuy?'btn-gold':'btn-ghost')}" ${(!canBuy||owned)?'disabled':''}>${owned?'✓ 보유 중':(!gOk?'🔒 골드 부족':`구매하기 (${formatGold(b.price)})`)}</button>
+        `;
+        card.querySelector('button').onclick = () => {
+          if (!canBuy) return;
+          state.gold -= b.price; state.ownedBoats.push(b.id); state.equippedBoat = b.id;
+          saveState(); updateHUD(); SFX.levelUp(); showToast(`⛵ ${b.name} 구매 완료! 지도에서 새 지역으로 이동해보세요!`); renderModal();
+        };
+        grid.appendChild(card);
+      }
+    }
+  }
+
+  function renderMap(body) {
+    body.innerHTML = `<div class="region-grid" id="mapGrid"></div>`;
+    const grid = document.getElementById('mapGrid');
+    for (const r of REGIONS) {
+      const cur = state.region === r.id, ok = hasBoatRequirement(r.requiredBoat);
+      const rf = FISH_DATA.filter(f => f.region === r.id), found = rf.filter(f => !!state.dex[f.id]).length;
+      const reqBoat = r.requiredBoat ? BOATS_DATA.find(b => b.id === r.requiredBoat) : null;
+      const card = document.createElement('div');
+      card.className = `region-card ${cur ? 'current' : ''} ${!ok ? 'locked' : ''}`;
+      card.style.background = r.cardBg;
+      card.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:17px;">${r.icon} ${r.name}</strong><span style="font-size:12px;background:rgba(0,0,0,0.35);padding:3px 9px;border-radius:999px;">도감 ${found}/${rf.length}</span></div>
+        <div style="font-size:12.5px;color:#e2e8f0;line-height:1.45;">${r.desc}</div>
+        <div style="font-size:11.5px;color:#fde68a;">${reqBoat ? `${reqBoat.emoji} ${reqBoat.name} (${formatGold(reqBoat.price)}) 이상 필요` : '⚓ 시작 지역 · 무료 이동'}</div>
+        <button class="btn ${cur?'btn-success':(ok?'btn-primary':'btn-gold')}" ${cur?'disabled':''}>${cur?'📍 현재 위치':(ok?'이 지역으로 이동':`🏪 ${reqBoat.name} 사러 가기`)}</button>
+      `;
+      card.querySelector('button').onclick = () => {
+        if (cur) return;
+        if (!ok) {
+          openModal('shop', 'boats');
+          return;
+        }
+        state.region = r.id; fishing.phase = 'idle';
+        buildRegionScene(r.id);
+        saveState(); updateHUD(); updateActionHint(); SFX.splash();
+        showToast(`${r.icon} ${r.name}(으)로 항해했습니다!`);
+        closeModal();
+      };
+      grid.appendChild(card);
+    }
+  }
+
+  function renderSettings(body) {
+    body.innerHTML = `
+      <div class="setting-row"><div><div style="font-weight:700;">🔊 효과음</div><div style="font-size:12px;color:var(--text-sub);">Web Audio API 효과음 켜기/끄기</div></div><button class="btn ${state.settings.sound?'btn-success':'btn-ghost'}" id="toggleSoundBtn">${state.settings.sound?'ON':'OFF'}</button></div>
+      <div class="setting-row"><div><div style="font-weight:700;">🎚️ 효과음 볼륨</div><div style="font-size:12px;color:var(--text-sub);">현재 ${Math.round(state.settings.volume*100)}%</div></div><input type="range" id="volRange" min="0" max="100" value="${Math.round(state.settings.volume*100)}" style="width:140px;" /></div>
+      <div class="setting-row"><div><div style="font-weight:700;">📳 화면 흔들림</div><div style="font-size:12px;color:var(--text-sub);">입질 및 줄 끊어짐 연출</div></div><button class="btn ${state.settings.shake?'btn-success':'btn-ghost'}" id="toggleShakeBtn">${state.settings.shake?'ON':'OFF'}</button></div>
+      <div class="setting-row" style="flex-direction:column;align-items:flex-start;gap:6px;"><div style="font-weight:700;">📊 나의 항해 기록</div><div style="font-size:12.5px;color:#cbd5e1;">총 포획: <strong>${state.stats.totalCaught}마리</strong> · 누적 수익: <strong class="gold-text">${formatGold(state.stats.totalEarned)}</strong></div></div>
+      <div class="setting-row" style="border:1px solid rgba(248,113,113,0.3);"><div><div style="font-weight:700;color:#fca5a5;">⚠️ 데이터 초기화</div><div style="font-size:12px;color:var(--text-sub);">모든 진행 상황이 삭제됩니다.</div></div><button class="btn btn-danger" id="resetDataBtn">${resetArmed?'정말 초기화할까요? (클릭)':'데이터 초기화'}</button></div>
+    `;
+    document.getElementById('toggleSoundBtn').onclick = () => { state.settings.sound = !state.settings.sound; saveState(); if (state.settings.sound) SFX.click(); renderModal(); };
+    document.getElementById('volRange').oninput = (e) => { state.settings.volume = Number(e.target.value) / 100; saveState(); };
+    document.getElementById('toggleShakeBtn').onclick = () => { state.settings.shake = !state.settings.shake; saveState(); SFX.click(); renderModal(); };
+    document.getElementById('resetDataBtn').onclick = () => {
+      if (!resetArmed) { resetArmed = true; renderModal(); return; }
+      localStorage.removeItem(SAVE_KEY); state = defaultState(); fishing.phase = 'idle';
+      buildRegionScene(state.region); saveState(); updateHUD(); updateActionHint(); closeModal();
+      showToast('모든 게임 데이터가 초기화되었습니다.');
+    };
+  }
+
+  /* ============================================================================
+   * [9] 입력 처리 (좌클릭/터치/스페이스바 낚시 + 우클릭 드래그 3D 카메라 회전)
+   * ============================================================================ */
+  let orbiting = false, lastDragX = 0, lastDragY = 0;
+
+  function handleActionDown() {
+    if (resultOpen) { closeResultCard(); return; }
+    if (activeModal) return;
+    if (fishing.phase === 'idle') startCharging();
+    else if (fishing.phase === 'bite') reactToBite();
+    else if (fishing.phase === 'reeling') fishing.reelHolding = true;
+  }
+  function handleActionUp() {
+    if (fishing.phase === 'charging') releaseCast();
+    else if (fishing.phase === 'reeling') fishing.reelHolding = false;
+  }
+
+  fxCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  fxCanvas.addEventListener('pointerdown', (e) => {
+    if (e.button === 2) {
+      orbiting = true; lastDragX = e.clientX; lastDragY = e.clientY;
+      return;
+    }
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    handleActionDown();
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!orbiting) return;
+    camYawTarget -= (e.clientX - lastDragX) * 0.006;
+    camPitchTarget = Math.max(0.08, Math.min(0.78, camPitchTarget + (e.clientY - lastDragY) * 0.004));
+    lastDragX = e.clientX; lastDragY = e.clientY;
+  });
+  document.getElementById('reelOverlay').addEventListener('pointerdown', (e) => { e.preventDefault(); handleActionDown(); });
+  window.addEventListener('pointerup', (e) => {
+    if (e.button === 2) { orbiting = false; return; }
+    orbiting = false;
+    handleActionUp();
+  });
+  window.addEventListener('pointercancel', () => { orbiting = false; handleActionUp(); });
+
+  let spaceHeld = false;
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Escape') { if (resultOpen) closeResultCard(); else if (activeModal) closeModal(); return; }
+    if (e.code === 'Space') {
+      if (activeModal) return;
+      e.preventDefault();
+      if (spaceHeld) return;
+      spaceHeld = true;
+      handleActionDown();
+    }
+  });
+  window.addEventListener('keyup', (e) => { if (e.code === 'Space') { spaceHeld = false; handleActionUp(); } });
+
+  buildRegionScene(state.region);
+  updateHUD();
+  updateEnvHUD();
+  updateActionHint();
+
+  let lastTime = performance.now(), hudAccum = 0;
+  function gameLoop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    updateEnvironment(dt);
+    updateFishing(dt, now);
+    if (gl) render3D(now, dt);
+
+    hudAccum += dt;
+    if (hudAccum >= 0.4) { hudAccum = 0; updateEnvHUD(); }
+    requestAnimationFrame(gameLoop);
+  }
+  requestAnimationFrame(gameLoop);
+})();
+</script>
+</body>
+</html>
